@@ -39,6 +39,17 @@ npm start
 
 默认测试不会运行真实键鼠操作探针。调试采集模块时，请使用无敏感内容的测试环境。输入事件日志 `events.jsonl` 可能包含按键和鼠标操作，提交问题时请先检查日志、录屏、音频和摄像头素材。
 
+## 开发文档
+
+Kiro 的原始规格保存在 [`.kiro/specs/focusee-screen-recorder/`](.kiro/specs/focusee-screen-recorder/) 下。目录沿用早期名称，应用名为 FocusCast。
+
+- [需求与验收标准](.kiro/specs/focusee-screen-recorder/requirements.md)
+- [架构与接口设计](.kiro/specs/focusee-screen-recorder/design.md)
+- [任务进度与依赖关系](.kiro/specs/focusee-screen-recorder/tasks.md)
+- [镜头行为的形式化模型](.kiro/specs/focusee-screen-recorder/model.smt2)
+
+在云端继续开发时，可以先读 [AGENTS.md](AGENTS.md)，了解哪些测试不需要 Windows 桌面。
+
 ## 源码导航
 
 - [主进程](src/main/)负责设备采集、输入事件、工程存储和权限检查。

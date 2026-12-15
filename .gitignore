@@ -9,8 +9,10 @@ resources/ffmpeg/
 .DS_Store
 Thumbs.db
 
-# Local planning files and machine-specific settings
-.kiro/
+# Track Kiro specs while keeping local sessions and settings private.
+/.kiro/*
+!/.kiro/specs/
+/.kiro/specs/**/tasks.meta.json
 .env
 .env.*
 !.env.example
