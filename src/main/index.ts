@@ -1,0 +1,140 @@
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { app, BrowserWindow, desktopCapturer, ipcMain, screen, session, shell } from 'electron';
+import { registerInvokeHandlers } from '../shared/ipc';
+import {
+  createCapabilitiesCache,
+  probeCaptureCapabilities,
+  resolveFfmpegPath,
+} from './capture/capabilities';
+import { createAvCapture } from './capture/avCapture';
+import { runAvProbe } from './capture/avProbe';
+import { createRegionPicker } from './capture/regionPicker';
+import { listSources } from './capture/sources';
+import { createInvokeHandlers } from './ipc/handlers';
+import { createProjectDialogs } from './project/dialogs';
+import { flushProjectsBeforeQuit } from './project/flushOnQuit';
+import { createProjectStore, defaultProjectsRoot } from './project/store';
+import {
+  installNetworkGuardForAllSessions,
+  installWebContentsGuards,
+  isTrustedIpcSender,
+} from './security/guards';
+import { installMediaPermissionHandlers } from './security/mediaPermissions';
+import { resolveDevServerOrigin } from './security/networkPolicy';
+import { secureWebPreferences } from './security/webPreferences';
+
+/** Window background, matches `--bg-0` so there is no white flash before first paint. */
+const WINDOW_BACKGROUND = '#0B0B0F';
+
+// electron-vite sets ELECTRON_RENDERER_URL when running `electron-vite dev`. It is ignored in
+// packaged builds and must point at a loopback origin to be honoured.
+const devServerOrigin = app.isPackaged
+  ? undefined
+  : resolveDevServerOrigin(process.env['ELECTRON_RENDERER_URL']);
+
+const entryUrl =
+  devServerOrigin ?? pathToFileURL(join(__dirname, '../renderer/index.html')).href;
+
+const PRELOAD_PATH = join(__dirname, '../preload/index.js');
+
+// Sandbox every renderer, including any created later by dependencies.
+app.enableSandbox();
+installWebContentsGuards(entryUrl);
+
+// FFmpeg filters and input hook self-check. Runs once; IPC callers share the cached result.
+const getCaptureCapabilities = createCapabilitiesCache(() =>
+  probeCaptureCapabilities({
+    ffmpegPath: resolveFfmpegPath({
+      isPackaged: app.isPackaged,
+      appPath: app.getAppPath(),
+      resourcesPath: process.resourcesPath,
+    }),
+    isPackaged: app.isPackaged,
+  }),
+);
+
+function createMainWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 960,
+    minHeight: 600,
+    show: false,
+    title: 'FocusCast',
+    backgroundColor: WINDOW_BACKGROUND,
+    autoHideMenuBar: true,
+    webPreferences: secureWebPreferences(PRELOAD_PATH),
+  });
+
+  win.once('ready-to-show', () => win.show());
+  void win.loadURL(entryUrl);
+  return win;
+}
+
+void app.whenReady().then(() => {
+  installNetworkGuardForAllSessions(session.defaultSession, { devServerOrigin });
+  installMediaPermissionHandlers(session.defaultSession, entryUrl);
+  // Hidden recorder window for system audio, microphone and webcam (task 3.5).
+  const avCapture = createAvCapture({
+    entryUrl,
+    webPreferences: () => secureWebPreferences(PRELOAD_PATH),
+    session: session.defaultSession,
+    getScreenSource: async () =>
+      (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }))[0],
+  });
+  // The region picker overlay loads the same entry document (hash route only), so
+  // isTrustedIpcSender accepts it; its own channels additionally check the sender.
+  const regionPicker = createRegionPicker({
+    entryUrl,
+    webPreferences: () => secureWebPreferences(PRELOAD_PATH),
+  });
+  const listCaptureSources = () =>
+    listSources({
+      getSources: (options) => desktopCapturer.getSources(options),
+      screen,
+      ownMediaSourceIds: () => BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()),
+    });
+  const projectsRoot = defaultProjectsRoot(app.getPath('videos'));
+  const projectStore = createProjectStore({
+    root: projectsRoot,
+    onSaveError: (projectId, error) => {
+      console.error('[project] writing project.json failed', projectId, error);
+    },
+  });
+  const projectDialogs = createProjectDialogs(projectsRoot);
+  flushProjectsBeforeQuit(app, projectStore);
+  registerInvokeHandlers(
+    ipcMain,
+    createInvokeHandlers({
+      getCaptureCapabilities,
+      listCaptureSources,
+      regionPicker,
+      projectStore,
+      projectDialogs,
+      av: { avCapture, openExternal: (uri) => shell.openExternal(uri) },
+    }),
+    (event) => isTrustedIpcSender(event, entryUrl),
+  );
+
+  // Dev-only audio/webcam probe recording (task 3.5): FOCUSCAST_AV_PROBE=<output folder>.
+  const avProbeDir = app.isPackaged ? undefined : process.env['FOCUSCAST_AV_PROBE'];
+  if (avProbeDir) {
+    void runAvProbe(avCapture, avProbeDir).finally(() => app.quit());
+    return;
+  }
+
+  void getCaptureCapabilities().then((capabilities) => {
+    console.info('[capture] self-check', capabilities);
+  });
+
+  createMainWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

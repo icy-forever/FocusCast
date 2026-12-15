@@ -1,0 +1,13 @@
+// Domain layer boundary: pure TypeScript only.
+// No DOM lib and no @types/node, so any use of browser, WebGL or Node globals fails typecheck.
+// Import restrictions (no electron/react/node:* or cross-layer imports) are enforced by
+// src/domain/domainBoundary.test.ts.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": []
+  },
+  "include": ["src/domain/**/*.ts"],
+  "exclude": ["src/domain/**/*.test.ts"]
+}

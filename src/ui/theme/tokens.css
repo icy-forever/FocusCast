@@ -1,0 +1,71 @@
+/*
+ * Design tokens. Dark, calm "pro tool" UI: the user's video is the hero, chrome recedes.
+ * Every component should read from these variables instead of hard-coding values.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg-0: #0B0B0F; /* app background (also the BrowserWindow backgroundColor) */
+  --bg-1: #121218; /* panels */
+  --bg-2: #1A1A22; /* raised surfaces, inputs */
+  --bg-3: #23232D; /* hover */
+  --line: rgba(255, 255, 255, 0.06);
+  --line-strong: rgba(255, 255, 255, 0.12);
+
+  /* Text */
+  --fg-0: #F4F4F6;
+  --fg-1: #A1A1AA;
+  --fg-2: #6B6B76;
+
+  /* Accent and status */
+  --accent: #7C5CFF;
+  --accent-hover: #8F73FF;
+  --accent-soft: rgba(124, 92, 255, 0.16);
+  --rec: #FF453A;
+  --ok: #30D158;
+  --warn: #FFD60A;
+
+  /* Radii */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+
+  /* Spacing, 4px grid */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 28px;
+  --s-8: 32px;
+
+  /* Type. Fonts are never fetched remotely (offline app, strict CSP); Inter is used only if
+     installed locally, otherwise the Segoe UI / system stack applies. */
+  --font-ui: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+  --text-base: 13px;
+  --leading-base: 1.45;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+
+  /* Elevation */
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    /* Near zero rather than 0 so transitionend/animationend still fire. */
+    --dur-fast: 0.01ms;
+    --dur-base: 0.01ms;
+    --dur-slow: 0.01ms;
+  }
+}

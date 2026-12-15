@@ -1,0 +1,27 @@
+node_modules/
+out/
+dist/
+coverage/
+# Bundled native binaries, fetched by `npm run fetch:ffmpeg`
+resources/ffmpeg/
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+
+# Local planning files and machine-specific settings
+.kiro/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Local capture and probe outputs
+events.jsonl
+screen.mp4
+webcam.mp4
+audio_mic.wav
+audio_system.wav
+probe_report.json

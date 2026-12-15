@@ -1,0 +1,402 @@
+/* Recording source picker. The thumbnails are the content; chrome stays quiet. */
+
+.sp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  width: 100%;
+  max-width: 1080px;
+}
+
+.sp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+/* Segmented control */
+
+.sp-tabs {
+  --sp-tabs-pad: 3px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 264px;
+  padding: var(--sp-tabs-pad);
+  border-radius: var(--r-md);
+  background: var(--bg-2);
+}
+
+.sp-tabs__pill {
+  position: absolute;
+  top: var(--sp-tabs-pad);
+  bottom: var(--sp-tabs-pad);
+  left: var(--sp-tabs-pad);
+  width: calc((100% - 2 * var(--sp-tabs-pad)) / 3);
+  border-radius: calc(var(--r-md) - var(--sp-tabs-pad));
+  background: var(--bg-3);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.sp-tabs__tab {
+  position: relative;
+  height: 28px;
+  border: 0;
+  border-radius: calc(var(--r-md) - var(--sp-tabs-pad));
+  background: transparent;
+  color: var(--fg-1);
+  cursor: pointer;
+  transition: color var(--dur-base) var(--ease-out);
+}
+
+.sp-tabs__tab:hover {
+  color: var(--fg-0);
+}
+
+.sp-tabs__tab[aria-selected='true'] {
+  color: var(--fg-0);
+}
+
+/* Ghost icon button */
+
+.sp-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--fg-1);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.sp-icon-button[hidden] {
+  display: inline-flex;
+  visibility: hidden;
+}
+
+.sp-icon-button:hover {
+  background: var(--bg-2);
+  color: var(--fg-0);
+}
+
+.sp-icon-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sp-icon-button[data-busy] svg {
+  animation: sp-spin 800ms linear infinite;
+}
+
+/* Panel */
+
+.sp-panel {
+  min-height: 232px;
+}
+
+.sp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--s-4);
+}
+
+/* Card */
+
+.sp-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+  padding: var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-1);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.sp-card:not(.sp-card--skeleton):hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-pop);
+}
+
+/* Selected: 2px accent ring drawn as a shadow (no layout shift). */
+.sp-card[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.sp-card[aria-pressed='true']:hover {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    var(--shadow-pop);
+}
+
+/* Focus is neutral so it never reads as a second selection. */
+.sp-card:focus-visible {
+  outline: 2px solid var(--fg-1);
+  outline-offset: 3px;
+}
+
+.sp-card__thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--bg-0);
+}
+
+.sp-card__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sp-card[aria-pressed='true'] .sp-card__thumb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--accent-soft);
+}
+
+.sp-card__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 2px;
+}
+
+.sp-card__icon {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--fg-2);
+}
+
+.sp-card__icon img,
+.sp-card__icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sp-card__icon svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sp-card__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-0);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-card__meta {
+  margin-top: calc(var(--s-1) * -1);
+  padding: 0 2px;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+
+/* Loading skeleton */
+
+.sp-card--skeleton {
+  cursor: default;
+}
+
+.sp-skeleton-line {
+  display: block;
+  width: 62%;
+  height: 12px;
+  margin: 2px 2px 4px;
+  border-radius: 4px;
+}
+
+.sp-shimmer {
+  background: linear-gradient(90deg, var(--bg-2) 0%, var(--bg-3) 50%, var(--bg-2) 100%);
+  background-size: 200% 100%;
+  animation: sp-shimmer calc(var(--dur-slow) * 5) linear infinite;
+}
+
+/* Empty and error states */
+
+.sp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+  min-height: 200px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  color: var(--fg-2);
+}
+
+.sp-ghost {
+  height: 28px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--fg-1);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.sp-ghost:hover {
+  background: var(--bg-2);
+  color: var(--fg-0);
+}
+
+/* Region tab */
+
+.sp-region {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding: var(--s-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-1);
+}
+
+.sp-region__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.sp-region__label {
+  min-width: 32px;
+  color: var(--fg-1);
+}
+
+.sp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+
+.sp-chip {
+  height: 28px;
+  min-width: 48px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--bg-2);
+  color: var(--fg-1);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.sp-chip:hover {
+  background: var(--bg-3);
+  color: var(--fg-0);
+}
+
+.sp-chip[aria-pressed='true'] {
+  background: var(--bg-3);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--fg-0);
+}
+
+.sp-primary {
+  height: 32px;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--accent);
+  color: var(--fg-0);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.sp-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.sp-primary:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.sp-region__result {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
+.sp-region__size {
+  color: var(--fg-0);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.sp-region__origin {
+  color: var(--fg-2);
+  font-size: 12px;
+}
+
+.sp-region__error {
+  color: var(--warn);
+  font-size: 12px;
+}
+
+@keyframes sp-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes sp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-shimmer,
+  .sp-icon-button[data-busy] svg {
+    animation: none;
+  }
+}
