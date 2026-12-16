@@ -15,6 +15,7 @@ import { createDefaultProject } from '../../domain/model';
 const run = promisify(execFile);
 const requireHere = createRequire(import.meta.url);
 const enabled = process.env['FOCUSCAST_PREVIEW_SMOKE'] === '1';
+const clipSmoke = process.env['FOCUSCAST_SMOKE_SPLIT'] === '1';
 const assetSmoke = process.env['FOCUSCAST_SMOKE_ASSET'] === '1';
 const catalogSmoke = process.env['FOCUSCAST_SMOKE_CATALOG'] === '1';
 const presetSmoke = process.env['FOCUSCAST_SMOKE_PRESETS'] === '1';
@@ -73,7 +74,9 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
       { type: 'cursorShape', t: 1.42, shape: 'hand' },
       { type: 'up', t: 1.6, button: 'left', x: 0.76, y: 0.33, outside: false },
     ];
-    await writeFile(join(dir, 'project.json'), JSON.stringify(p));
+    const fixtureProject = { ...p } as Record<string, unknown>;
+    if (clipSmoke) { fixtureProject['formatVersion'] = 1; delete fixtureProject['videoSplits']; }
+    await writeFile(join(dir, 'project.json'), JSON.stringify(fixtureProject));
     await writeFile(join(dir, 'events.jsonl'), events.map((event) => JSON.stringify(event)).join('\n') + '\n');
 
     const electron = requireHere('electron') as string;
@@ -98,6 +101,7 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
     expect(result.stdout, result.stderr).toContain('PREVIEW_E2E_PASS');
     expect(result.stdout, result.stderr).not.toContain('PREVIEW_E2E_FAIL');
     if (process.env['FOCUSCAST_SMOKE_OFFLINE'] === '1') expect(result.stdout, result.stderr).toContain('OFFLINE_E2E_PASS');
+    if (clipSmoke) expect(result.stdout, result.stderr).toContain('SPLIT_E2E_PASS');
     if (assetSmoke) expect(result.stdout, result.stderr).toContain('ASSET_E2E_PASS');
     if (catalogSmoke) expect(result.stdout, result.stderr).toContain('CATALOG_E2E_PASS');
     if (presetSmoke) expect(result.stdout, result.stderr).toContain('PRESETS_E2E_PASS');

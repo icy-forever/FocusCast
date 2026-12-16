@@ -8,7 +8,8 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, link, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { createDefaultProject, parseProject } from '../../domain/model';
+import { migrateToCurrent } from '../../domain/migrations';
+import { createDefaultProject } from '../../domain/model';
 import { createTimeMapper } from '../../domain/timeMapper';
 import { buildConcatArgs, buildConcatList } from '../capture/ffmpegArgs';
 import { listSegmentFiles } from '../capture/segments';
@@ -101,7 +102,7 @@ export function createProjectCatalog(opts: CatalogOptions) {
       const paths = projectPaths(dir);
       const time = (await stat(dir)).mtimeMs;
       if (!(await noEntry(paths.projectFile))) {
-        const project = parseProject(JSON.parse((await boundedRead(paths.projectFile)).toString('utf8')) as unknown);
+        const project = migrateToCurrent(JSON.parse((await boundedRead(paths.projectFile)).toString('utf8')) as unknown);
         if (!project.ok) return {};
         const p = project.project;
         const modifiedAt = (await stat(paths.projectFile)).mtimeMs;
@@ -292,7 +293,7 @@ export function createProjectCatalog(opts: CatalogOptions) {
           const paths = projectPaths(p.dir);
           let data = await boundedRead(paths.thumbnail, 256 * 1024).catch(() => undefined);
           if (!data || !data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) {
-            const project = parseProject(JSON.parse((await boundedRead(paths.projectFile)).toString('utf8')) as unknown);
+            const project = migrateToCurrent(JSON.parse((await boundedRead(paths.projectFile)).toString('utf8')) as unknown);
             if (!project.ok || checkProjectRef(project.project.media.screen)) return null;
             const screen = resolveProjectRef(p.dir, project.project.media.screen);
             if (!(await isReal(screen, 'file')) || !isPathInside(await realpath(p.dir), await realpath(screen))) return null;

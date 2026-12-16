@@ -154,7 +154,7 @@ type CursorShape = 'arrow'|'ibeam'|'hand'|'resize'|'wait';
 
 ```ts
 interface ProjectModel {
-  formatVersion: number;
+  formatVersion: number; // v2 adds non-destructive videoSplits; v1 is migrated with a backup
   media: { screen: string; audioSystem?: string; audioMic?: string; webcam?: string; };
   sourceFrame: { width: number; height: number };   // 裁剪后
   crop: { top: number; bottom: number; left: number; right: number }; // 归一化

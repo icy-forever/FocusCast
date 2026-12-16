@@ -134,6 +134,7 @@ export function createDefaultProject(params: NewProjectParams): ProjectModel {
     inputLogRef: params.inputLogRef,
     zoomSegments: [],
     cutRanges: [],
+    videoSplits: [],
     speedRanges: [],
     annotations: [],
     layoutSegments: [],

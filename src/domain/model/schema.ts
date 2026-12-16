@@ -15,7 +15,7 @@
 import { z } from 'zod';
 
 /** Current `project.json` format version. Bump it together with a migration (task 4.2). */
-export const CURRENT_FORMAT_VERSION = 1;
+export const CURRENT_FORMAT_VERSION = 2;
 
 /** Minimum Zoom_Segment length in seconds (Requirements 6.8, 9.4). */
 export const MIN_ZOOM_SEGMENT_SECONDS = 0.5;
@@ -411,6 +411,8 @@ const ProjectObjectSchema = z.strictObject({
   /** Sorted by start and non-overlapping (Requirement 6.5). */
   zoomSegments: z.array(ZoomSegmentSchema),
   cutRanges: z.array(CutRangeSchema),
+  /** Non-destructive clip boundaries, strictly increasing in Source_Time. */
+  videoSplits: z.array(seconds).max(10_000),
   /** Non-overlapping, in any order (Requirement 20.4). */
   speedRanges: z.array(SpeedRangeSchema),
   annotations: z.array(AnnotationSchema),
@@ -447,6 +449,11 @@ function checkProjectInvariants(p: ProjectShape, ctx: IssueSink): void {
       }
     });
   }
+
+  p.videoSplits.forEach((split, i) => {
+    if (split <= 0 || split >= p.duration) addIssue(ctx, ['videoSplits', i], 'Split must lie strictly within project duration');
+    if (i > 0 && split <= p.videoSplits[i - 1]! + EPS) addIssue(ctx, ['videoSplits', i], 'Splits must be unique and strictly sorted');
+  });
 
   // Ids are unique across all tracks so selection and history can refer to items by id alone.
   const seen = new Map<string, string>();

@@ -72,6 +72,6 @@ describe('offline overlays', () => {
           expect(next.webcam.rect.y + next.webcam.rect.h).toBeLessThanOrEqual(1 + 1e-10);
         }
       }
-    }), { numRuns: 80, seed: 7345 });
+    }), { numRuns: 100, seed: 7345 });
   });
 });

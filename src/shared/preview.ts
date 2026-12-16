@@ -18,6 +18,7 @@ export interface ProjectPreviewSource {
   readonly events: readonly PreviewInputEvent[];
   /** Only from a recording that explicitly enabled key capture. Local visual overlay only. */
   readonly keys?: readonly RecordedKey[];
+  readonly fps?: 30 | 60;
   readonly screenTiming?: readonly ScreenRunTiming[];
   readonly systemWaveform?: TrackWaveform;
   readonly micWaveform?: TrackWaveform;

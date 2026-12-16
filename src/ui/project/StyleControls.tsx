@@ -67,6 +67,19 @@ export function StyleControls({ style, change, chooseBackground }: { readonly st
         set={(defaultScale) => update({ autoZoom: { ...style.autoZoom, defaultScale } })} />
       <NumberSetting label="点击合并间隔（秒）" min={0.5} max={10} step={0.1} value={style.autoZoom.mergeGap}
         set={(mergeGap) => update({ autoZoom: { ...style.autoZoom, mergeGap } })} />
+      <NumberSetting label="自动缩放提前量（秒）" min={0} max={10} step={.1} value={style.autoZoom.preRoll}
+        set={(preRoll) => update({ autoZoom: { ...style.autoZoom, preRoll } })} />
+      <NumberSetting label="自动缩放保留（秒）" min={0} max={10} step={.1} value={style.autoZoom.postRoll}
+        set={(postRoll) => update({ autoZoom: { ...style.autoZoom, postRoll } })} />
+      <NumberSetting label="默认进入（秒）" min={.1} max={2} step={.1} value={style.autoZoom.enter}
+        set={(enter) => update({ autoZoom: { ...style.autoZoom, enter } })} />
+      <NumberSetting label="默认退出（秒）" min={.1} max={2} step={.1} value={style.autoZoom.exit}
+        set={(exit) => update({ autoZoom: { ...style.autoZoom, exit } })} />
+      <label>默认缓动 <select value={style.autoZoom.easing} onChange={(e) => update({ autoZoom: { ...style.autoZoom,
+        easing: e.currentTarget.value as Style['autoZoom']['easing'] } })}>
+        <option value="linear">线性</option><option value="easeInOut">缓入缓出</option>
+        <option value="easeOut">缓出</option><option value="spring">平滑弹性</option>
+      </select></label>
       <Flag label="镜头运动模糊" value={style.motionBlur.enabled} set={(enabled) => update({ motionBlur: { ...style.motionBlur, enabled } })} />
       <NumberSetting label="模糊强度 (%)" min={0} max={100} step={1} value={Math.round(style.motionBlur.intensity * 100)}
         set={(v) => update({ motionBlur: { ...style.motionBlur, intensity: v / 100 } })} />

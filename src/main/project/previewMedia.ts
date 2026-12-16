@@ -7,7 +7,7 @@ import { dirname, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { parseEventLog } from '../input/eventLog';
 import type { ScreenRunTiming } from '../../domain/screenTiming';
-import { readWavWaveform } from './waveform';
+import { readTrackWaveform } from './waveform';
 import { SCREEN_CAPTURE_MANIFEST } from '../capture/segments';
 import { PREVIEW_MEDIA_ORIGIN, previewTrackUrl, type PreviewTrack, type ProjectPreviewResult } from '../../shared/preview';
 import type { MediaKey } from '../../shared/project';
@@ -34,7 +34,7 @@ async function readPreviewEvents(file: string) {
   }
 }
 
-async function previewTiming(screen: string): Promise<readonly ScreenRunTiming[] | undefined> {
+async function previewTiming(screen: string): Promise<{ readonly runs: readonly ScreenRunTiming[]; readonly fps?: 30 | 60 } | undefined> {
   const dir = dirname(screen);
   const manifest = join(dir, SCREEN_CAPTURE_MANIFEST);
   // Only the recorder-owned sidecar alongside this admitted screen path, not arbitrary symlinks.
@@ -43,7 +43,7 @@ async function previewTiming(screen: string): Promise<readonly ScreenRunTiming[]
   try {
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size > 1024 * 1024) return;
-    const parsed = JSON.parse(await handle.readFile('utf8')) as { version?: unknown; runs?: unknown };
+    const parsed = JSON.parse(await handle.readFile('utf8')) as { version?: unknown; runs?: unknown; fps?: unknown };
     if (parsed.version !== 1 || !screen.endsWith('screen.mp4') || !Array.isArray(parsed.runs) || parsed.runs.length === 0) return;
     const spans: ScreenRunTiming[] = [];
     for (const r of parsed.runs) {
@@ -51,11 +51,12 @@ async function previewTiming(screen: string): Promise<readonly ScreenRunTiming[]
           typeof r.mediaDuration !== 'number') return;
       spans.push({ sourceTimeStart: r.sourceTimeStart, mediaStart: r.mediaStart, mediaDuration: r.mediaDuration });
     }
-    return spans;
+    return { runs: spans, ...(parsed.fps === 30 || parsed.fps === 60 ? { fps: parsed.fps } : {}) };
   } finally { await handle.close(); }
 }
 
-export async function loadProjectPreview(projectId: string, resolve: ResolveMedia, includeKeys = false): Promise<ProjectPreviewResult> {
+export async function loadProjectPreview(projectId: string, resolve: ResolveMedia, includeKeys = false,
+  getFfmpeg?: () => Promise<string>): Promise<ProjectPreviewResult> {
   try {
     const [screen, audioSystem, audioMic, webcam, log] = await Promise.all([
       ...TRACKS.map((key) => resolve(projectId, key)),
@@ -65,8 +66,8 @@ export async function loadProjectPreview(projectId: string, resolve: ResolveMedi
     const [parsed, screenTiming, systemWaveform, micWaveform] = await Promise.all([
       log ? readPreviewEvents(log).catch(() => undefined) : undefined,
       previewTiming(screen).catch(() => undefined),
-      audioSystem ? readWavWaveform(audioSystem).catch(() => undefined) : undefined,
-      audioMic ? readWavWaveform(audioMic).catch(() => undefined) : undefined,
+      audioSystem ? readTrackWaveform(audioSystem, getFfmpeg).catch(() => undefined) : undefined,
+      audioMic ? readTrackWaveform(audioMic, getFfmpeg).catch(() => undefined) : undefined,
     ]);
     const notice = parsed === undefined
       ? '无法读取输入记录；仍可预览视频和固定镜头。'
@@ -79,7 +80,7 @@ export async function loadProjectPreview(projectId: string, resolve: ResolveMedi
       // Keep explicit recorded shortcut codes separate from the pointer/camera stream.
       events: parsed?.events.filter((e) => e.type !== 'key' && e.type !== 'windowRect') ?? [],
       ...(includeKeys && parsed?.header?.keyboard && { keys: parsed.events.filter((e) => e.type === 'key') }),
-      ...(screenTiming ? { screenTiming } : {}),
+      ...(screenTiming ? { screenTiming: screenTiming.runs, ...(screenTiming.fps ? { fps: screenTiming.fps } : {}) } : {}),
       ...(systemWaveform ? { systemWaveform } : {}),
       ...(micWaveform ? { micWaveform } : {}),
       ...(notice && { notice }),

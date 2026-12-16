@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createDefaultProject, deepEqual, type ProjectModel } from '../../domain/model';
+import { CURRENT_FORMAT_VERSION, createDefaultProject, deepEqual, type ProjectModel } from '../../domain/model';
 import type { Migration } from '../../domain/migrations';
 import type { PendingMediaResult, ProjectMissingMedia, ProjectOpenResult } from '../../shared/project';
 import { backupFileName, createProjectStore, nodeProjectFs, type ProjectFs, type ProjectStoreOptions } from './store';
@@ -93,7 +93,7 @@ const FAKE_CHAIN: Migration[] = [
   },
   {
     from: 0,
-    to: 1,
+    to: CURRENT_FORMAT_VERSION,
     migrate: (raw) => createDefaultProject(raw as Parameters<typeof createDefaultProject>[0]),
   },
 ];
@@ -112,7 +112,7 @@ describe('migration (Requirement 5.7)', () => {
 
     const backup = path.join(dir, 'backups', 'project.v-1.20260314-150926.json');
     expect(await readFile(backup)).toEqual(original);
-    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ formatVersion: 1, inputLogRef: 'events.jsonl' });
+    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ formatVersion: CURRENT_FORMAT_VERSION, inputLogRef: 'events.jsonl' });
     expect(await exists(`${file}.tmp`)).toBe(false);
 
     // Opening again needs no migration and makes no second backup.
@@ -387,6 +387,6 @@ describe('missing media (Requirement 5.9)', () => {
     const opened = await store.finishOpen(state.pendingId);
     expect(opened.ok && opened.project.media.screen).toBe('media/screen.webm');
     expect(await readFile(path.join(dir, 'backups', 'project.v-1.20260314-150926.json'))).toEqual(original);
-    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ formatVersion: 1, media: { screen: 'media/screen.webm' } });
+    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ formatVersion: CURRENT_FORMAT_VERSION, media: { screen: 'media/screen.webm' } });
   });
 });

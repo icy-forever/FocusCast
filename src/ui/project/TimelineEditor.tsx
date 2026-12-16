@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as Pointer } from 'react';
 import { trimSourceAt, type TrimEdge } from '../../domain/videoTrim';
+import { splitVideo, videoClips, type VideoClip } from '../../domain/videoClips';
 import type { TimeMapper } from '../../domain/timeMapper';
 import {
-  addCutFromOutputSelection, insertSpeedFromOutputSelection, removeSpeedRange, restoreCut, setTrimEnd, setTrimStart, SPEED_PRESETS,
+  addCut, addCutFromOutputSelection, insertSpeedFromOutputSelection, removeSpeedRange, restoreCut, setTrimEnd, setTrimStart, SPEED_PRESETS,
 } from '../../domain/ranges';
 import { addManualZoom, changeZoomSpan, snapTimelineTime, timelineSpan, type ZoomEditMode } from '../../domain/zoomEdits';
 import { regenerateAutoZoom, type Click } from '../../domain/autoZoom';
@@ -15,6 +16,7 @@ import './TimelineEditor.css';
 export interface TimelineProps {
   readonly project: ProjectModel;
   readonly time: TimeMapper;
+  readonly fps: number;
   readonly output: number;
   readonly events: readonly PreviewInputEvent[];
   readonly systemWaveform?: TrackWaveform;
@@ -70,6 +72,7 @@ function Waveform({ name, wave, time }: { readonly name: string; readonly wave?:
 export function TimelineEditor(p: TimelineProps) {
   const total = p.time.totalOutput();
   const [selection, setSelection] = useState<readonly string[]>([]);
+  const [clipId, setClipId] = useState<number>();
   const [speedId, setSpeedId] = useState<string>();
   const [draft, setDraft] = useState<ZoomSegment[]>();
   const [spanStart, setSpanStart] = useState<number>();
@@ -86,6 +89,8 @@ export function TimelineEditor(p: TimelineProps) {
   const interval = { start: Math.min(a!, b!), end: Math.max(a!, b!) };
   const hasSelection = interval.end - interval.start > 1e-6;
   const zooms = draft ?? p.project.zoomSegments;
+  const clips = useMemo(() => videoClips(p.project.videoSplits, p.time), [p.project.videoSplits, p.time]);
+  const currentClip = clips.find((clip) => clip.start === clipId);
   const chosen = p.project.zoomSegments.find((shot) => shot.id === selection[0]);
   const clickMarks = useMemo(() => p.events.flatMap((e) => {
     if (e.type !== 'down' || e.outside) return [];
@@ -108,7 +113,7 @@ export function TimelineEditor(p: TimelineProps) {
     if (!added) { setNotice('播放头之后没有至少 0.5 秒的空白，先移动播放头。'); return; }
     edit({ zoomSegments: added });
     setSelection([shotId]);
-    setSpeedId(undefined);
+    setSpeedId(undefined); setClipId(undefined);
   }
   function deleteSelected() {
     if (selection.length > 0) {
@@ -116,6 +121,9 @@ export function TimelineEditor(p: TimelineProps) {
       edit({ zoomSegments: p.project.zoomSegments.filter((s) => !set.has(s.id)) });
       setSelection([]);
       p.onFocus(null);
+    } else if (currentClip && clips.length > 1) {
+      edit({ cutRanges: addCut(p.project.cutRanges, currentClip, p.project.duration, id) });
+      setClipId(undefined); p.onSeek(currentClip.visible.start);
     } else if (speedId) {
       edit({ speedRanges: removeSpeedRange(p.project.speedRanges, speedId) });
       setSpeedId(undefined);
@@ -137,7 +145,7 @@ export function TimelineEditor(p: TimelineProps) {
     setSelection((selected) => multi
       ? selected.includes(shot.id) ? selected.filter((s) => s !== shot.id) : [...selected, shot.id]
       : [shot.id]);
-    setSpeedId(undefined);
+    setSpeedId(undefined); setClipId(undefined);
     if (multi) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
@@ -198,6 +206,16 @@ export function TimelineEditor(p: TimelineProps) {
     if (commit && d?.next !== undefined) changeTrim(d.edge, d.next);
   }
 
+  function selectClip(clip: VideoClip): void {
+    setClipId(clip.start); setSelection([]); setSpeedId(undefined);
+  }
+  function split() {
+    const next = splitVideo(p.project.videoSplits, p.time, p.output, p.fps);
+    if (!next) { setNotice('分割点应在可见片段内部，并给两边至少留一帧。'); return; }
+    edit({ videoSplits: next });
+    setClipId(p.time.toSource(p.output)); setSelection([]); setSpeedId(undefined);
+  }
+
   function cut() {
     if (!hasSelection) { setNotice('先设区间起点和终点，再剪切。'); return; }
     edit({ cutRanges: addCutFromOutputSelection(p.project, interval.start, interval.end, id) });
@@ -235,15 +253,16 @@ export function TimelineEditor(p: TimelineProps) {
       } else if (key === 'delete') { e.preventDefault(); deleteSelected(); }
       else if (e.code === 'Space' && e.target === e.currentTarget) { e.preventDefault(); p.onPlay(); }
       else if (key === 'arrowleft' || key === 'arrowright') {
-        e.preventDefault(); p.onSeek(p.output + (key === 'arrowleft' ? -1 : 1) / 30);
-      } else if (key === 's') { e.preventDefault(); setSpanEnd(p.output); }
+        e.preventDefault(); p.onSeek(p.output + (key === 'arrowleft' ? -1 : 1) / p.fps);
+      } else if (key === 's' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); split(); }
     }}>
       <header className="timeline__commands">
         <button type="button" disabled={!p.canUndo} onClick={p.onUndo}>撤销</button>
         <button type="button" disabled={!p.canRedo} onClick={p.onRedo}>重做</button>
         <button type="button" onClick={makeZoom}>添加缩放</button>
         <button type="button" onClick={regen}>重生成自动缩放</button>
-        <button type="button" onClick={deleteSelected} disabled={selection.length === 0 && !speedId}>删除选中项</button>
+        <button type="button" onClick={split} disabled={!total}>在播放头分割视频</button>
+        <button type="button" onClick={deleteSelected} disabled={selection.length === 0 && !speedId && (!currentClip || clips.length < 2)}>删除选中项</button>
         <label>时间轴缩放 <select aria-label="时间轴缩放" value={zoom} onChange={(e) => setZoom(Number(e.currentTarget.value))}>
           {[1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024].map((factor) => <option key={factor} value={factor}>{factor}×</option>)}
         </select></label>
@@ -263,6 +282,15 @@ export function TimelineEditor(p: TimelineProps) {
             p.onSeek(clamp((e.clientX - r.left) / r.width, 0, 1) * total);
           }}>
             <span className="timeline__name">屏幕</span>
+            {p.project.videoSplits.length > 0 && clips.map((clip, index) => <button type="button"
+              key={clip.start} className="timeline__clip" data-selected={clip.start === clipId}
+              style={itemStyle(clip.visible.start, clip.visible.end)} aria-label={`选择视频片段 ${index + 1}`}
+              onClick={(e) => {
+                selectClip(clip);
+                if (e.detail === 0) { p.onSeek(clip.visible.start); return; }
+                const r = e.currentTarget.getBoundingClientRect();
+                p.onSeek(clip.visible.start + clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1) * (clip.visible.end - clip.visible.start));
+              }} />)}
             {total > 0 && (['start','end'] as const).map((edge) => <button type="button" key={edge}
               className="timeline__trim-handle" data-edge={edge} aria-label={edge === 'start' ? '拖动视频开头' : '拖动视频结尾'}
               title={edge === 'start' ? '拖动视频开头；向左恢复' : '拖动视频结尾；向右恢复'}
@@ -271,7 +299,7 @@ export function TimelineEditor(p: TimelineProps) {
               onKeyDown={(event) => {
                 if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
                 event.preventDefault(); event.stopPropagation();
-                const amount = (event.key === 'ArrowLeft' ? -1 : 1) / 30;
+                const amount = (event.key === 'ArrowLeft' ? -1 : 1) / p.fps;
                 const next = trimSourceAt(p.time, edge, (edge === 'start' ? 0 : total) + amount);
                 if (next !== undefined) changeTrim(edge, next);
               }}>{edge === 'start' ? '❯' : '❮'}</button>)}
@@ -289,7 +317,7 @@ export function TimelineEditor(p: TimelineProps) {
               return <div key={s.id} className="timeline__item" data-selected={selection.includes(s.id)} data-origin={s.origin} style={itemStyle(span.start, span.end)}>
                 {(['start', 'move', 'end'] as const).map((mode) => <button type="button" key={mode}
                   className={mode === 'move' ? 'timeline__shot' : 'timeline__edge'} aria-label={mode === 'start' ? '移动缩放段左边缘' : mode === 'end' ? '移动缩放段右边缘' : `${s.scale} 倍缩放`}
-                  onClick={(e) => { if (e.detail === 0) { setSelection([s.id]); setSpeedId(undefined); } }}
+                  onClick={(e) => { if (e.detail === 0) { setSelection([s.id]); setSpeedId(undefined); setClipId(undefined); } }}
                   onPointerDown={(e) => startDrag(e, s, mode)} onPointerMove={shiftDrag}
                   onPointerUp={() => finishDrag(false)} onPointerCancel={() => finishDrag(true)}>{mode === 'move' ? `${s.scale.toFixed(1)}×` : '⋮'}</button>)}
               </div>;
@@ -300,7 +328,7 @@ export function TimelineEditor(p: TimelineProps) {
             {p.project.speedRanges.map((r) => {
               const span = clipped(r);
               return span && <button key={r.id} type="button" className="timeline__speed" style={itemStyle(span.start, span.end)}
-                onClick={() => { setSpeedId(r.id); setSelection([]); }} data-selected={r.id === speedId}>{r.speed}×</button>;
+                onClick={() => { setSpeedId(r.id); setSelection([]); setClipId(undefined); }} data-selected={r.id === speedId}>{r.speed}×</button>;
             })}
           </div>
           {rows.map(({ name, data, active }) => <div key={name} className="timeline__row" aria-disabled={!active}>
@@ -329,6 +357,13 @@ export function TimelineEditor(p: TimelineProps) {
         <button type="button" onClick={() => edit({ cutRanges: setTrimStart(p.project.cutRanges, source, p.project.duration) })}>修剪开头</button>
         <button type="button" onClick={() => edit({ cutRanges: setTrimEnd(p.project.cutRanges, source, p.project.duration) })}>修剪结尾</button>
       </div>
+      {currentClip && currentClip.start > 0 && <fieldset className="timeline__inspector">
+        <legend>视频片段（源时间 {fmt(currentClip.start)} 至 {fmt(currentClip.end)}）</legend>
+        <button type="button" onClick={() => {
+          edit({ videoSplits: p.project.videoSplits.filter((t) => t !== currentClip.start) });
+          setClipId(undefined);
+        }}>移除片段左侧分割</button>
+      </fieldset>}
       {chosen && <fieldset className="timeline__inspector">
         <legend>{selection.length > 1 ? `批量编辑 ${selection.length} 个缩放段` : '缩放段属性'}</legend>
         <label>倍率 <select value={Math.round(chosen.scale * 10) / 10} onChange={(e) => adjustZoom({ scale: Number(e.currentTarget.value) })}>
