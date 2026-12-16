@@ -62,11 +62,16 @@ it.runIf(enabled)('lays out actual Electron chrome with light and dark media and
     const ffmpeg = process.env['FOCUSCAST_SMOKE_FFMPEG'] ?? (process.platform === 'win32'
       ? resolve('resources','ffmpeg','ffmpeg.exe') : 'ffmpeg');
     const command = (args: string[]) => run(ffmpeg, ['-hide_banner','-loglevel','error','-nostdin','-y',...args], { timeout:20_000 });
-    for (const [name, value] of Object.entries({light, dark})) {
-      const svg = join(dir, name + '.svg');
+    // The pinned Windows FFmpeg essentials build has no SVG decoder.
+    const args = process.platform === 'linux' ? ['--ozone-platform=headless','--use-gl=angle',
+      '--use-angle=swiftshader','--enable-unsafe-swiftshader'] : [];
+    if (process.platform === 'linux' && process.env['FOCUSCAST_SMOKE_NO_SANDBOX'] === '1') args.push('--no-sandbox');
+    await writeFile(join(dir, 'frames.json'), JSON.stringify({ light, dark }));
+    await run(requireHere('electron') as string, [...args, 'scripts/workbench-frames.cjs'], {
+      env: { ...process.env, FOCUSCAST_WORKBENCH_FIXTURE: dir }, timeout: 20000, windowsHide: true,
+    });
+    for (const name of ['light', 'dark']) {
       const png = join(dir, name + '.png');
-      await writeFile(svg, value);
-      await command(['-i',svg,'-threads','1','-frames:v','1',png]);
       await command(['-loop','1','-framerate','30','-i',png,'-t','2','-vf','scale=960:540,setsar=1','-threads','2',
         '-c:v','libx264','-pix_fmt','yuv420p','-movflags','faststart',join(dir,name+'.mp4')]);
     }
@@ -82,9 +87,6 @@ it.runIf(enabled)('lays out actual Electron chrome with light and dark media and
     })+'\n');
     const screenshots = process.env['FOCUSCAST_WORKBENCH_SCREENSHOTS'];
     if (screenshots) await mkdir(screenshots, {recursive:true});
-    const args = process.platform === 'linux' ? ['--ozone-platform=headless','--use-gl=angle',
-      '--use-angle=swiftshader','--enable-unsafe-swiftshader'] : [];
-    if (process.platform === 'linux' && process.env['FOCUSCAST_SMOKE_NO_SANDBOX'] === '1') args.push('--no-sandbox');
     const result = await new Promise<{stdout:string; stderr:string}>((ok, fail) => {
       const child = spawn(requireHere('electron') as string, [...args,'scripts/workbench-smoke-app.cjs'],
         { env:{...process.env, FOCUSCAST_WORKBENCH_FIXTURE:dir}, windowsHide:true });
