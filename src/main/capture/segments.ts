@@ -7,7 +7,7 @@
  * stop the segments of all runs are concatenated losslessly into `screen.mp4`.
  *
  * Mapping Source_Time → media time in screen.mp4 (for the editor, task 7.8): take the last run
- * with `sourceTimeStart <= t`; media time = `run.mediaStart + (t - run.sourceTimeStart)`, clamped
+ * with `sourceTimeStart <= t`; media time = `run.mediaStart + preroll + (t - run.sourceTimeStart)`, clamped
  * to `[run.mediaStart, run.mediaStart + run.mediaDuration]`. Before the first frame of a run
  * (startup latency after start/resume) the previous frame is held. See `sourceToMediaTime`.
  */
@@ -71,6 +71,8 @@ export interface CaptureRun {
   readonly mediaStart: number;
   /** frames / fps. */
   readonly mediaDuration: number;
+  /** Seconds of encoded video before the shared recording clock starts or resumes. */
+  readonly preroll?: number;
   /** Estimated raw clock timestamp (ns, decimal string) of the run's first frame. */
   readonly firstFrameHrNs: string | null;
   /** Source_Time of the run's first frame; null when the clock was not running then. */
@@ -116,7 +118,7 @@ export function sourceToMediaTime(runs: readonly CaptureRun[], sourceTime: numbe
   if (timed.length === 0) return null;
   let run = timed[0] as CaptureRun & { sourceTimeStart: number };
   for (const r of timed) if (r.sourceTimeStart <= sourceTime) run = r;
-  const offset = Math.min(Math.max(sourceTime - run.sourceTimeStart, 0), run.mediaDuration);
+  const offset = Math.min((run.preroll ?? 0) + Math.max(sourceTime - run.sourceTimeStart, 0), run.mediaDuration);
   // Before the first run's first frame: show its first frame.
   return run.mediaStart + offset;
 }

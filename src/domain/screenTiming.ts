@@ -50,7 +50,7 @@ export function createScreenTiming(runs: readonly ScreenRunTiming[] = []): Scree
       const p = pieces[i]!;
       const sourceTime = p.sourceTimeStart + Math.max(0, Math.min(t - p.mediaStart, p.mediaDuration));
       const after = pieces[i + 1];
-      return after && sourceTime >= after.sourceTimeStart
+      return after && (sourceTime >= after.sourceTimeStart || t >= p.mediaStart + p.mediaDuration)
         ? { sourceTime: after.sourceTimeStart, skipToSource: after.sourceTimeStart } : { sourceTime };
     },
   });

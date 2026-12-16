@@ -49,7 +49,8 @@ async function previewTiming(screen: string): Promise<{ readonly runs: readonly 
     for (const r of parsed.runs) {
       if (!r || typeof r.sourceTimeStart !== 'number' || typeof r.mediaStart !== 'number' ||
           typeof r.mediaDuration !== 'number') return;
-      spans.push({ sourceTimeStart: r.sourceTimeStart, mediaStart: r.mediaStart, mediaDuration: r.mediaDuration });
+      const preroll = typeof r.preroll === 'number' && r.preroll > 0 && r.preroll < r.mediaDuration ? r.preroll : 0;
+      spans.push({ sourceTimeStart: r.sourceTimeStart, mediaStart: r.mediaStart + preroll, mediaDuration: r.mediaDuration - preroll });
     }
     return { runs: spans, ...(parsed.fps === 30 || parsed.fps === 60 ? { fps: parsed.fps } : {}) };
   } finally { await handle.close(); }

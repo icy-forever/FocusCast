@@ -90,6 +90,23 @@ describe('record → project controller without devices', () => {
     expect(f.store.finalize).toHaveBeenCalledWith(prepared.projectId, saved.project?.project);
   });
 
+  it('does not backdate A/V clocks to frames buffered before start or resume', async () => {
+    const f = fixture();
+    const buffered = 250_000_000n;
+    f.capture.start.mockImplementationOnce(async () => ({
+      backend: 'ddagrab', encoder: 'libx264', startupMs: 250, width: 640, height: 360,
+      captureRect: video.manifest.captureRect, firstFrameHrNs: rawClock() - buffered,
+    }));
+    f.capture.resume.mockImplementationOnce(async () => rawClock() - buffered);
+    await f.controller.start({ ...request, countdown: 0, av: { ...request.av, systemAudio: true } });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await f.controller.command('pause')).duration).toBeCloseTo(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await f.controller.command('resume')).duration).toBeCloseTo(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect((await f.controller.command('stop')).project?.project.duration).toBeCloseTo(1.5);
+  });
+
   it('does not finalize a project when starting the capture fails', async () => {
     const f = fixture();
     f.capture.start.mockRejectedValueOnce(new Error('source unavailable'));
