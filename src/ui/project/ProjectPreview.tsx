@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { createHistory } from '../../domain/history';
+import { canvasToSource, clampViewport, sourceToCanvas, visibleSourceRect } from '../../domain/layout';
+import { parseProject, type ProjectModel } from '../../domain/model';
+import { TimelineEditor } from './TimelineEditor';
 import { createScreenTiming } from '../../domain/screenTiming';
 import type { ProjectOpenSuccess } from '../../shared/project';
 import type { ProjectPreviewSource } from '../../shared/preview';
@@ -16,7 +20,7 @@ interface Props {
 
 type LoadState =
   | { readonly type: 'loading' }
-  | { readonly type: 'ready'; readonly source: ProjectPreviewSource; readonly scene: ProjectScene }
+  | { readonly type: 'ready'; readonly source: ProjectPreviewSource }
   | { readonly type: 'error'; readonly message: string };
 
 function stamp(total: number): string {
@@ -30,6 +34,30 @@ export function ProjectPreview({ opened, onHome, notices }: Props) {
   const [load, setLoad] = useState<LoadState>({ type: 'loading' });
   const [closeError, setCloseError] = useState('');
   const [closing, setClosing] = useState(false);
+  const history = useRef(createHistory(opened.project));
+  const [project, setProject] = useState(opened.project);
+  const [saveError, setSaveError] = useState('');
+  const pendingSave = useRef<Promise<void>>(Promise.resolve());
+  const unsaved = useRef(false);
+  const scene = useMemo(() => load.type === 'ready' ? buildProjectScene(project, load.source.events) : null, [project, load]);
+
+  const push = (next: ProjectModel) => {
+    setProject(next);
+    unsaved.current = true;
+    pendingSave.current = pendingSave.current.then(async () => {
+      const result = await window.api.invoke('project:update', opened.projectId, next);
+      unsaved.current = !result.ok;
+      setSaveError(result.ok ? '' : result.errors[0]?.message ?? '此次编辑尚未保存。');
+    }).catch(() => { unsaved.current = true; setSaveError('此次编辑尚未保存。'); });
+  };
+  const edit = (next: ProjectModel) => {
+    const validated = parseProject(next);
+    if (!validated.ok) { setSaveError(validated.errors[0]?.message ?? '编辑参数无效。'); return; }
+    if (history.current.commit(validated.project)) push(history.current.read());
+  };
+  const step = (action: 'undo' | 'redo') => {
+    if (history.current[action]()) push(history.current.read());
+  };
 
   useEffect(() => {
     let active = true;
@@ -38,7 +66,7 @@ export function ProjectPreview({ opened, onHome, notices }: Props) {
       if (!result.ok) setLoad({ type: 'error', message: result.message });
       else {
         const { source } = result;
-        setLoad({ type: 'ready', source, scene: buildProjectScene(opened.project, source.events) });
+        setLoad({ type: 'ready', source });
       }
     }).catch(() => {
       if (active) setLoad({ type: 'error', message: '无法准备工程预览。' });
@@ -50,6 +78,11 @@ export function ProjectPreview({ opened, onHome, notices }: Props) {
     setClosing(true);
     setCloseError('');
     try {
+      await pendingSave.current;
+      if (unsaved.current) {
+        const retry = await window.api.invoke('project:update', opened.projectId, history.current.read());
+        if (!retry.ok) { setCloseError('有编辑尚未保存，未关闭工程。'); return; }
+      }
       const result = await window.api.invoke('project:close', opened.projectId);
       if (result.ok) onHome();
       else setCloseError('暂时不能关闭。确认工程已保存后重试。');
@@ -69,32 +102,41 @@ export function ProjectPreview({ opened, onHome, notices }: Props) {
           <p>FocusCast · 播放预览</p>
         </div>
       </header>
-      {closeError && <p role="alert" className="project-preview__notice">{closeError}</p>}
+      {(closeError || saveError) && <p role="alert" className="project-preview__notice">{closeError || saveError}</p>}
       {notices?.map((notice, i) => <p key={i} role="status" className="project-preview__notice">{notice}</p>)}
       {load.type === 'loading' && <p role="status" className="project-preview__notice">正在准备视频和镜头轨迹…</p>}
       {load.type === 'error' && <p role="alert" className="project-preview__notice">{load.message}</p>}
-      {load.type === 'ready' && <PreviewSurface opened={opened} source={load.source} scene={load.scene} />}
+      {load.type === 'ready' && scene && <PreviewSurface project={project} source={load.source} scene={scene}
+        canUndo={history.current.canUndo} canRedo={history.current.canRedo} onEdit={edit}
+        onUndo={() => step('undo')} onRedo={() => step('redo')} />}
     </main>
   );
 }
 
 interface SurfaceProps {
-  readonly opened: ProjectOpenSuccess;
+  readonly project: ProjectModel;
+  readonly onEdit: (next: ProjectModel) => void;
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
   readonly source: ProjectPreviewSource;
   readonly scene: ProjectScene;
 }
 
-function PreviewSurface({ opened, source, scene }: SurfaceProps) {
+function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUndo, onRedo }: SurfaceProps) {
   const screen = useRef<HTMLVideoElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const transport = useRef<PreviewTransport | null>(null);
   const [time, setTime] = useState(0);
+  const playhead = useRef(0);
+  const [focus, setFocus] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [quality, setQuality] = useState(1080);
   const [error, setError] = useState('');
   const total = scene.time.totalOutput();
-  const mix = opened.project.audio;
+  const mix = project.audio;
 
   useEffect(() => {
     if (!screen.current || !canvas.current) return;
@@ -107,12 +149,12 @@ function PreviewSurface({ opened, source, scene }: SurfaceProps) {
         { url: source.audioSystem, volume: mix.systemVolume, muted: mix.systemMuted },
         { url: source.audioMic, volume: mix.micVolume, muted: mix.micMuted },
       ].flatMap(({ url, ...settings }) => url ? [{ url, ...settings }] : []),
-      opened.project.style.clickEffect.sound, scene.pointer.clickedBetween);
+      project.style.clickEffect.sound, scene.pointer.clickedBetween);
       const playback = createPreviewTransport({
         video, audio: mixEngine.tracks, sound: mixEngine.scheduler, time: scene.time,
-        timing: createScreenTiming(source.screenTiming),
+        timing: createScreenTiming(source.screenTiming), initialOutput: playhead.current,
         draw: (t, q) => compositor.render(video, scene.frameAt(t, q, 'export')),
-        onTime: setTime, onPlayback: setPlaying, onError: setError, onQuality: setQuality,
+        onTime: (t) => { playhead.current = t; setTime(t); }, onPlayback: setPlaying, onError: setError, onQuality: setQuality,
       });
       transport.current = playback;
       dispose = () => { playback.dispose(); mixEngine.dispose(); compositor.dispose(); };
@@ -123,7 +165,7 @@ function PreviewSurface({ opened, source, scene }: SurfaceProps) {
       transport.current = null;
       dispose?.();
     };
-  }, [scene, source, mix, opened.project.style.clickEffect.sound]);
+  }, [scene, source, mix, project.style.clickEffect.sound]);
 
   const toggle = () => playing ? transport.current?.pause() : transport.current?.play();
   const fullscreen = async () => {
@@ -136,7 +178,35 @@ function PreviewSurface({ opened, source, scene }: SurfaceProps) {
   };
   const disabled = total === 0 || error.length > 0;
 
+  const activeShot = project.zoomSegments.find((shot) => shot.id === focus);
+  const ctx = activeShot ? scene.frameAt(scene.time.toSource(time), quality, 'export') : undefined;
+  const box = activeShot && ctx ? (() => {
+    const view = clampViewport({ cx: activeShot.focus?.x ?? 0.5, cy: activeShot.focus?.y ?? 0.5, scale: activeShot.scale }, ctx.layout, ctx.style.zoomMode);
+    const rect = visibleSourceRect(view, ctx.layout, ctx.style.zoomMode);
+    const a = sourceToCanvas(rect, ctx.viewport, ctx.layout, ctx.style.zoomMode);
+    const b = sourceToCanvas({ x: rect.x + rect.w, y: rect.y + rect.h }, ctx.viewport, ctx.layout, ctx.style.zoomMode);
+    return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
+  })() : undefined;
+
+  function pickFocus(event: MouseEvent<HTMLCanvasElement>): void {
+    if (!activeShot || !ctx) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const { width, height } = ctx.layout.canvas;
+    const scale = Math.min(rect.width / width, rect.height / height);
+    if (scale <= 0) return;
+    const x = (event.clientX - rect.left - (rect.width - width * scale) / 2) / scale;
+    const y = (event.clientY - rect.top - (rect.height - height * scale) / 2) / scale;
+    if (x < 0 || x > width || y < 0 || y > height) return;
+    const point = canvasToSource({ x, y }, ctx.viewport, ctx.layout, ctx.style.zoomMode);
+    const norm = (v: number) => Math.min(1, Math.max(0, v));
+    onEdit({ ...project, zoomSegments: project.zoomSegments.map((shot) => shot.id === activeShot.id ? {
+      ...shot, focusMode: 'fixed', focus: { x: norm(point.x), y: norm(point.y) }, origin: 'manual',
+    } : shot) });
+    setFocus(null);
+  }
+
   return (
+    <div className="project-preview__workspace">
     <div className="project-preview__workbench" ref={surface}
       onKeyDown={(event) => {
         if (event.code === 'Space' && event.target === event.currentTarget && !disabled) {
@@ -146,7 +216,10 @@ function PreviewSurface({ opened, source, scene }: SurfaceProps) {
       }}
       tabIndex={0} aria-label="播放预览">
       <div className="project-preview__stage">
-        <canvas ref={canvas} aria-label="合成预览画面" />
+        <canvas ref={canvas} aria-label="合成预览画面" data-pick={Boolean(activeShot)} onClick={pickFocus} />
+        {ctx && box && <svg className="project-preview__focus" viewBox={`0 0 ${ctx.layout.canvas.width} ${ctx.layout.canvas.height}`} aria-hidden="true">
+          <rect {...box} fill="none" stroke="#c4a9ff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+        </svg>}
         <video className="project-preview__decoder" aria-hidden="true" preload="auto" crossOrigin="anonymous" src={source.screen} muted playsInline ref={screen} />
       </div>
       {source.notice && <p role="status" className="project-preview__notice">{source.notice}</p>}
@@ -164,6 +237,11 @@ function PreviewSurface({ opened, source, scene }: SurfaceProps) {
         <span className="project-preview__tier" aria-label="合成短边">{quality}px</span>
         <button type="button" onClick={() => void fullscreen()}>全屏</button>
       </div>
+    </div>
+    <TimelineEditor project={project} time={scene.time} output={Math.min(time, total)} events={source.events}
+      systemWaveform={source.systemWaveform} micWaveform={source.micWaveform}
+      canUndo={canUndo} canRedo={canRedo} selectedFocus={focus} onFocus={setFocus} onSeek={(t) => transport.current?.seek(t)}
+      onPlay={toggle} onEdit={onEdit} onUndo={onUndo} onRedo={onRedo} />
     </div>
   );
 }

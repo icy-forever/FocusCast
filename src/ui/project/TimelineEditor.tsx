@@ -1,0 +1,346 @@
+import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as Pointer } from 'react';
+import type { TimeMapper } from '../../domain/timeMapper';
+import {
+  addCutFromOutputSelection, insertSpeedFromOutputSelection, removeSpeedRange, restoreCut, setTrimEnd, setTrimStart, SPEED_PRESETS,
+} from '../../domain/ranges';
+import { addManualZoom, changeZoomSpan, snapTimelineTime, timelineSpan, type ZoomEditMode } from '../../domain/zoomEdits';
+import { regenerateAutoZoom, type Click } from '../../domain/autoZoom';
+import { captureToSource } from '../../domain/coords';
+import type { ProjectModel, ZoomSegment } from '../../domain/model';
+import type { PreviewInputEvent, TrackWaveform } from '../../shared/preview';
+import { StyleControls } from './StyleControls';
+import './TimelineEditor.css';
+
+export interface TimelineProps {
+  readonly project: ProjectModel;
+  readonly time: TimeMapper;
+  readonly output: number;
+  readonly events: readonly PreviewInputEvent[];
+  readonly systemWaveform?: TrackWaveform;
+  readonly micWaveform?: TrackWaveform;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly selectedFocus: string | null;
+  readonly onFocus: (id: string | null) => void;
+  readonly onSeek: (t: number) => void;
+  readonly onPlay: () => void;
+  readonly onEdit: (next: ProjectModel) => void;
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
+}
+
+interface Drag {
+  readonly id: string;
+  readonly mode: ZoomEditMode;
+  readonly startClientX: number;
+  readonly from: ZoomSegment;
+  readonly out: number;
+  readonly pixelsPerSecond: number;
+  next: ZoomSegment[];
+  moved: boolean;
+}
+
+const fmt = (t: number): string => `${t.toFixed(2)} s`;
+const id = () => crypto.randomUUID();
+const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+
+function Waveform({ name, wave, time }: { readonly name: string; readonly wave?: TrackWaveform; readonly time: TimeMapper }) {
+  const d = useMemo(() => {
+    if (!wave || wave.duration <= 0 || !time.totalOutput()) return '';
+    const count = 500;
+    const commands: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const source = time.toSource((i + 0.5) / count * time.totalOutput());
+      const peak = wave.peaks[Math.floor(source / wave.duration * wave.peaks.length)] ?? 0;
+      const y = Math.round(peak * 12);
+      if (y) commands.push(`M${i} ${13 - y}v${2 * y}`);
+    }
+    return commands.join('');
+  }, [wave, time]);
+  return <div className="timeline__row timeline__audio">
+    <span className="timeline__name">{name}</span>
+    {d && <svg viewBox="0 0 500 26" preserveAspectRatio="none" aria-label={`${name}波形`}>
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={0.85} />
+    </svg>}
+  </div>;
+}
+
+export function TimelineEditor(p: TimelineProps) {
+  const total = p.time.totalOutput();
+  const [selection, setSelection] = useState<readonly string[]>([]);
+  const [speedId, setSpeedId] = useState<string>();
+  const [draft, setDraft] = useState<ZoomSegment[]>();
+  const [spanStart, setSpanStart] = useState<number>();
+  const [spanEnd, setSpanEnd] = useState<number>();
+  const [speed, setSpeed] = useState(2);
+  const [zoom, setZoom] = useState(1);
+  const [notice, setNotice] = useState('');
+  const drag = useRef<Drag | undefined>(undefined);
+  const lane = useRef<HTMLDivElement>(null);
+  const source = p.time.toSource(p.output);
+  const [a, b] = [spanStart ?? p.output, spanEnd ?? p.output].map((t) => clamp(t, 0, total));
+  const interval = { start: Math.min(a!, b!), end: Math.max(a!, b!) };
+  const hasSelection = interval.end - interval.start > 1e-6;
+  const zooms = draft ?? p.project.zoomSegments;
+  const chosen = p.project.zoomSegments.find((shot) => shot.id === selection[0]);
+  const clickMarks = useMemo(() => p.events.flatMap((e) => {
+    if (e.type !== 'down' || e.outside) return [];
+    const t = p.time.toOutput(e.t);
+    return t === null ? [] : [t];
+  }), [p.events, p.time]);
+  const atPct = (t: number) => `${total ? clamp(t / total, 0, 1) * 100 : 0}%`;
+  const itemStyle = (start: number, end: number): CSSProperties => ({
+    left: atPct(start), width: `${total ? Math.max(0, end - start) / total * 100 : 0}%`,
+  });
+
+  const edit = (patch: Partial<ProjectModel>) => {
+    p.onEdit({ ...p.project, ...patch });
+    setNotice('');
+  };
+
+  function makeZoom() {
+    const shotId = id();
+    const added = addManualZoom(p.project.zoomSegments, source, p.project.duration, shotId);
+    if (!added) { setNotice('播放头之后没有至少 0.5 秒的空白，先移动播放头。'); return; }
+    edit({ zoomSegments: added });
+    setSelection([shotId]);
+    setSpeedId(undefined);
+  }
+  function deleteSelected() {
+    if (selection.length > 0) {
+      const set = new Set(selection);
+      edit({ zoomSegments: p.project.zoomSegments.filter((s) => !set.has(s.id)) });
+      setSelection([]);
+      p.onFocus(null);
+    } else if (speedId) {
+      edit({ speedRanges: removeSpeedRange(p.project.speedRanges, speedId) });
+      setSpeedId(undefined);
+    }
+  }
+  function adjustZoom(fields: Partial<ZoomSegment>) {
+    if (!chosen) return;
+    const selected = new Set(selection);
+    const next = p.project.zoomSegments.map((s) => selected.has(s.id) ? { ...s, ...fields, origin: 'manual' as const } : s);
+    edit({ zoomSegments: next });
+  }
+
+  function startDrag(event: Pointer<HTMLButtonElement>, shot: ZoomSegment, mode: ZoomEditMode) {
+    if (event.button !== 0 || !lane.current || total <= 0) return;
+    event.stopPropagation();
+    const span = timelineSpan(p.time, shot.start, shot.end);
+    if (!span) return;
+    const multi = event.shiftKey || event.ctrlKey || event.metaKey;
+    setSelection((selected) => multi
+      ? selected.includes(shot.id) ? selected.filter((s) => s !== shot.id) : [...selected, shot.id]
+      : [shot.id]);
+    setSpeedId(undefined);
+    if (multi) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = {
+      id: shot.id, mode, from: shot, startClientX: event.clientX, next: p.project.zoomSegments, moved: false,
+      out: mode === 'end' ? span.end : span.start, pixelsPerSecond: lane.current.getBoundingClientRect().width / total,
+    };
+  }
+
+  function shiftDrag(event: Pointer<HTMLButtonElement>) {
+    const job = drag.current;
+    if (!job || job.pixelsPerSecond < 1) return;
+    event.stopPropagation();
+    const px = event.clientX - job.startClientX;
+    if (Math.abs(px) < 2 && !job.moved) return;
+    job.moved = true;
+    const nearby = [p.output, ...clickMarks, ...p.time.cutBoundariesOutput()];
+    for (const other of p.project.zoomSegments) {
+      if (other.id === job.id) continue;
+      const span = timelineSpan(p.time, other.start, other.end);
+      if (span) nearby.push(span.start, span.end);
+    }
+    const target = snapTimelineTime(job.out + px / job.pixelsPerSecond, nearby, job.pixelsPerSecond, event.altKey);
+    job.next = changeZoomSpan(p.project.zoomSegments, job.id, job.mode,
+      p.time.toSource(clamp(target, 0, total)), p.project.duration);
+    setDraft(job.next);
+  }
+
+  function finishDrag(cancelled: boolean) {
+    const job = drag.current;
+    drag.current = undefined;
+    setDraft(undefined);
+    if (job?.moved && !cancelled) edit({ zoomSegments: job.next });
+  }
+
+  function cut() {
+    if (!hasSelection) { setNotice('先设区间起点和终点，再剪切。'); return; }
+    edit({ cutRanges: addCutFromOutputSelection(p.project, interval.start, interval.end, id) });
+    setSpanStart(undefined); setSpanEnd(undefined);
+    p.onSeek(interval.start);
+  }
+
+  function regen() {
+    const edits: Click[] = p.events.flatMap((e) => {
+      if (e.type !== 'down' || e.button !== 'left') return [];
+      const point = captureToSource(e, p.project.crop);
+      return [{ ...point, t: e.t, outside: point.outside || e.outside }];
+    });
+    const reservedIds = new Set([
+      ...p.project.cutRanges, ...p.project.speedRanges, ...p.project.layoutSegments, ...p.project.annotations,
+    ].map((r) => r.id));
+    edit({ zoomSegments: regenerateAutoZoom(p.project.zoomSegments, edits, p.project.style.autoZoom, p.project.duration, { reservedIds }) });
+  }
+
+  const zoomPct = (target: number) => Math.round(target * 100);
+  const clipped = ({ start, end }: { start: number; end: number }) => timelineSpan(p.time, start, end);
+  const rows = [
+    { name: '摄像头', data: p.project.layoutSegments, active: Boolean(p.project.media.webcam) },
+    { name: '标注', data: p.project.annotations, active: true },
+    { name: '按键', data: p.project.keystrokeHideRanges, active: p.project.style.keystroke.enabled },
+  ] as const;
+
+  return (
+    <section className="timeline" aria-label="多轨时间轴" tabIndex={0} onKeyDown={(e) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) p.onRedo(); else p.onUndo();
+      } else if (key === 'delete') { e.preventDefault(); deleteSelected(); }
+      else if (e.code === 'Space' && e.target === e.currentTarget) { e.preventDefault(); p.onPlay(); }
+      else if (key === 'arrowleft' || key === 'arrowright') {
+        e.preventDefault(); p.onSeek(p.output + (key === 'arrowleft' ? -1 : 1) / 30);
+      } else if (key === 's') { e.preventDefault(); setSpanEnd(p.output); }
+    }}>
+      <header className="timeline__commands">
+        <button type="button" disabled={!p.canUndo} onClick={p.onUndo}>撤销</button>
+        <button type="button" disabled={!p.canRedo} onClick={p.onRedo}>重做</button>
+        <button type="button" onClick={makeZoom}>添加缩放</button>
+        <button type="button" onClick={regen}>重生成自动缩放</button>
+        <button type="button" onClick={deleteSelected} disabled={selection.length === 0 && !speedId}>删除选中项</button>
+        <label>时间轴缩放 <select aria-label="时间轴缩放" value={zoom} onChange={(e) => setZoom(Number(e.currentTarget.value))}>
+          {[1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024].map((factor) => <option key={factor} value={factor}>{factor}×</option>)}
+        </select></label>
+      </header>
+      <div className="timeline__scroll">
+        <div className="timeline__lanes" style={{ minWidth: `${100 * zoom}%` }} ref={lane}>
+          <div className="timeline__row timeline__ruler" onPointerDown={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            p.onSeek(clamp((e.clientX - r.left) / r.width, 0, 1) * total);
+          }}>
+            <span className="timeline__name">成片时间</span>
+            {Array.from({ length: 9 }, (_, i) => <span key={i} style={{ left: atPct(total * i / 8) }} className="timeline__tick">{fmt(total * i / 8)}</span>)}
+          </div>
+          <div className="timeline__row timeline__video" onPointerDown={(e) => {
+            if (e.target !== e.currentTarget) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            p.onSeek(clamp((e.clientX - r.left) / r.width, 0, 1) * total);
+          }}>
+            <span className="timeline__name">屏幕</span>
+            {hasSelection && <span className="timeline__span" style={itemStyle(interval.start, interval.end)} />}
+            {clickMarks.map((t, i) => <span key={i} className="timeline__click" style={{ left: atPct(t) }} />)}
+            {p.time.cuts().map((m, i) => <button key={i} type="button" className="timeline__cut" style={{ left: atPct(m.outputTime) }}
+              title={`恢复剪切 ${fmt(m.sourceStart)} 到 ${fmt(m.sourceEnd)}`} onClick={() => edit({ cutRanges: restoreCut(p.project.cutRanges, m) })}>◆</button>)}
+          </div>
+          <div className="timeline__row">
+            <span className="timeline__name">镜头</span>
+            {zooms.map((s) => {
+              const span = clipped(s);
+              if (!span) return null;
+              return <div key={s.id} className="timeline__item" data-selected={selection.includes(s.id)} data-origin={s.origin} style={itemStyle(span.start, span.end)}>
+                {(['start', 'move', 'end'] as const).map((mode) => <button type="button" key={mode}
+                  className={mode === 'move' ? 'timeline__shot' : 'timeline__edge'} aria-label={mode === 'start' ? '移动缩放段左边缘' : mode === 'end' ? '移动缩放段右边缘' : `${s.scale} 倍缩放`}
+                  onClick={(e) => { if (e.detail === 0) { setSelection([s.id]); setSpeedId(undefined); } }}
+                  onPointerDown={(e) => startDrag(e, s, mode)} onPointerMove={shiftDrag}
+                  onPointerUp={() => finishDrag(false)} onPointerCancel={() => finishDrag(true)}>{mode === 'move' ? `${s.scale.toFixed(1)}×` : '⋮'}</button>)}
+              </div>;
+            })}
+          </div>
+          <div className="timeline__row">
+            <span className="timeline__name">变速</span>
+            {p.project.speedRanges.map((r) => {
+              const span = clipped(r);
+              return span && <button key={r.id} type="button" className="timeline__speed" style={itemStyle(span.start, span.end)}
+                onClick={() => { setSpeedId(r.id); setSelection([]); }} data-selected={r.id === speedId}>{r.speed}×</button>;
+            })}
+          </div>
+          {rows.map(({ name, data, active }) => <div key={name} className="timeline__row" aria-disabled={!active}>
+            <span className="timeline__name">{name}</span>
+            {data.map((r, k) => {
+              const span = clipped(r);
+              return span && <span key={k} className="timeline__info" style={itemStyle(span.start, span.end)} />;
+            })}
+          </div>)}
+          {p.project.media.audioSystem && <Waveform name="系统声音" wave={p.systemWaveform} time={p.time} />}
+          {p.project.media.audioMic && <Waveform name="麦克风" wave={p.micWaveform} time={p.time} />}
+          <span className="timeline__playhead" style={{ left: atPct(p.output) }} />
+        </div>
+      </div>
+      <div className="timeline__actions">
+        <button type="button" onClick={() => setSpanStart(p.output)}>区间起点 {spanStart !== undefined ? fmt(spanStart) : ''}</button>
+        <button type="button" onClick={() => setSpanEnd(p.output)}>区间终点 {spanEnd !== undefined ? fmt(spanEnd) : ''}</button>
+        <button type="button" onClick={cut} disabled={!hasSelection}>剪掉区间</button>
+        <label>区间倍速 <select value={speed} onChange={(e) => setSpeed(Number(e.currentTarget.value))}>
+          {[0.25, 1, ...SPEED_PRESETS].sort((x, y) => x - y).map((s) => <option key={s} value={s}>{s}×</option>)}
+        </select></label>
+        <button type="button" disabled={!hasSelection} onClick={() => {
+          edit({ speedRanges: insertSpeedFromOutputSelection(p.project, interval.start, interval.end, speed, id) });
+          setSpanStart(undefined); setSpanEnd(undefined);
+        }}>应用倍速</button>
+        <button type="button" onClick={() => edit({ cutRanges: setTrimStart(p.project.cutRanges, source, p.project.duration) })}>修剪开头</button>
+        <button type="button" onClick={() => edit({ cutRanges: setTrimEnd(p.project.cutRanges, source, p.project.duration) })}>修剪结尾</button>
+      </div>
+      {chosen && <fieldset className="timeline__inspector">
+        <legend>{selection.length > 1 ? `批量编辑 ${selection.length} 个缩放段` : '缩放段属性'}</legend>
+        <label>倍率 <select value={Math.round(chosen.scale * 10) / 10} onChange={(e) => adjustZoom({ scale: Number(e.currentTarget.value) })}>
+          {Array.from({ length: 40 }, (_, i) => (i + 11) / 10).map((value) => <option key={value} value={value}>{value.toFixed(1)}×</option>)}
+        </select></label>
+        <label>焦点 <select value={chosen.focusMode} onChange={(e) => {
+          const focusMode = e.currentTarget.value === 'fixed' ? 'fixed' : 'follow';
+          adjustZoom({ focusMode, ...(focusMode === 'fixed' ? { focus: chosen.focus ?? { x: 0.5, y: 0.5 } } : {}) });
+        }}><option value="follow">跟随光标</option><option value="fixed">固定点</option></select></label>
+        {chosen.focusMode === 'fixed' && <button type="button" onClick={() => p.onFocus(p.selectedFocus ? null : chosen.id)}>
+          {p.selectedFocus ? '取消选点' : '在预览中设定焦点'}
+        </button>}
+        <label>进入（秒） <input key={`in${chosen.id}${chosen.enter}`} defaultValue={chosen.enter} min={0.1} max={2} step={0.1} type="number"
+          onBlur={(e) => { if (Number.isFinite(e.currentTarget.valueAsNumber)) adjustZoom({ enter: clamp(e.currentTarget.valueAsNumber, 0.1, 2) }); }} /></label>
+        <label>退出（秒） <input key={`out${chosen.id}${chosen.exit}`} defaultValue={chosen.exit} min={0.1} max={2} step={0.1} type="number"
+          onBlur={(e) => { if (Number.isFinite(e.currentTarget.valueAsNumber)) adjustZoom({ exit: clamp(e.currentTarget.valueAsNumber, 0.1, 2) }); }} /></label>
+        <label>缓动 <select value={chosen.easing} onChange={(e) => adjustZoom({ easing: e.currentTarget.value as ZoomSegment['easing'] })}>
+          <option value="linear">线性</option><option value="easeInOut">缓入缓出</option><option value="easeOut">缓出</option><option value="spring">平滑弹性</option>
+        </select></label>
+      </fieldset>}
+      <details className="timeline__inspector">
+        <summary>画面与音轨</summary>
+        <div className="timeline__actions">
+          <label>画幅 <select aria-label="画幅" value={p.project.style.aspect} onChange={(e) => edit({ style: {
+            ...p.project.style, aspect: e.currentTarget.value as ProjectModel['style']['aspect'],
+          } })}>{(['16:9', '9:16', '1:1', '4:3', 'original'] as const).map((option) =>
+            <option value={option} key={option}>{option === 'original' ? '原始' : option}</option>,
+          )}</select></label>
+          <label>缩放对象 <select value={p.project.style.zoomMode} onChange={(e) => edit({ style: {
+            ...p.project.style, zoomMode: e.currentTarget.value === 'whole' ? 'whole' : 'content',
+          } })}><option value="whole">整个画面</option><option value="content">仅录屏内容</option></select></label>
+          <label>跟随速度 <select value={p.project.style.cameraFollow.speed} onChange={(e) => edit({ style: {
+            ...p.project.style, cameraFollow: { ...p.project.style.cameraFollow, speed: e.currentTarget.value as ProjectModel['style']['cameraFollow']['speed'] },
+          } })}><option value="slow">慢</option><option value="medium">中</option><option value="fast">快</option><option value="custom">自定义</option></select></label>
+          <label><input type="checkbox" checked={p.project.style.autoZoom.enabled} onChange={(e) => edit({ style: {
+            ...p.project.style, autoZoom: { ...p.project.style.autoZoom, enabled: e.currentTarget.checked },
+          } })} />自动缩放</label>
+          {(['system', 'mic'] as const).map((track) => {
+            const system = track === 'system';
+            if (!(system ? p.project.media.audioSystem : p.project.media.audioMic)) return null;
+            const volume = system ? 'systemVolume' : 'micVolume';
+            const mute = system ? 'systemMuted' : 'micMuted';
+            const name = system ? '系统声音' : '麦克风';
+            return <span className="timeline__actions" key={track}>
+              <label>{name}音量 (%) <input type="number" min={0} max={200} step={5} defaultValue={zoomPct(p.project.audio[volume])}
+                key={`${volume}/${p.project.audio[volume]}`} onBlur={(e) => {
+                  if (Number.isFinite(e.currentTarget.valueAsNumber)) edit({ audio: { ...p.project.audio, [volume]: clamp(e.currentTarget.valueAsNumber / 100, 0, 2) } });
+                }} /></label>
+              <label><input type="checkbox" checked={p.project.audio[mute]} onChange={(e) => edit({ audio: { ...p.project.audio, [mute]: e.currentTarget.checked } })} />{name}静音</label>
+            </span>;
+          })}
+        </div>
+      </details>
+      <StyleControls style={p.project.style} change={(style) => edit({ style })} />
+      {notice && <p role="status" className="timeline__notice">{notice}</p>}
+    </section>
+  );
+}

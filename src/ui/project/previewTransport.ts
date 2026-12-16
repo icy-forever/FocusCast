@@ -41,6 +41,7 @@ interface DriverOptions {
   readonly audio: readonly AudioTrack[];
   readonly time: TimeMapper;
   readonly timing: ScreenTiming;
+  readonly initialOutput?: number;
   readonly sound: PreviewSound;
   readonly draw: (source: number, shortEdge: number) => void;
   readonly onTime: (output: number) => void;
@@ -69,7 +70,7 @@ export interface PreviewTransport {
 export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
   const { video, audio, time, timing } = opts;
   const total = time.totalOutput();
-  let output = 0;
+  let output = Math.max(0, Math.min(opts.initialOutput ?? 0, total));
   let wantsPlay = false;
   let pendingSource: number | undefined;
   let generation = 0;

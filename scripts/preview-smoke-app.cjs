@@ -1,6 +1,7 @@
 // Runs only via preview.smoke.test.ts against a temporary, synthesized project. No desktop input.
 const { app, BrowserWindow, desktopCapturer, dialog } = require('electron');
 const path = require('node:path');
+const { readFile } = require('node:fs/promises');
 const assert = require('node:assert/strict');
 const root = process.cwd();
 const fixture = process.env.FOCUSCAST_PREVIEW_FIXTURE;
@@ -65,8 +66,27 @@ app.on('browser-window-created', async (_event, window) => {
       const cutAfter = await probe(`document.querySelector('video').currentTime>3.4 && !document.querySelector('video').seeking && document.querySelector('video').currentTime`);
       await evalIn(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='暂停')?.click()`);
       assert.equal(await evalIn(`document.querySelector('video').paused`),true);
-      await evalIn(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='返回首页').click()`);
+      const button = (name) => evalIn(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent===${JSON.stringify(name)}).click()`);
+      await seek(3.2, 5);
+      await button('添加缩放');
+      await probe("document.querySelectorAll('.timeline__item').length === 2");
+      await button('撤销');
+      await probe("document.querySelectorAll('.timeline__item').length === 1");
+      await button('重做');
+      await probe("document.querySelectorAll('.timeline__item').length === 2");
+      await evalIn(`(() => {
+        const pick = document.querySelector('.timeline select[aria-label="画幅"]');
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(pick,'9:16');
+        pick.dispatchEvent(new Event('change',{bubbles:true}));
+      })()`);
+      await probe("document.querySelector('canvas').height > document.querySelector('canvas').width");
+      await button('撤销');
+      await probe("document.querySelector('canvas').width > document.querySelector('canvas').height");
+      await button('返回首页');
       await probe(`!document.querySelector('video') && !!document.querySelector('.home')`);
+      const saved = JSON.parse(await readFile(path.join(fixture, 'project.json'), 'utf8'));
+      assert.equal(saved.zoomSegments.length, 2);
+      assert.equal(saved.style.aspect, '16:9');
       assert.deepEqual(errors,[]);
       console.log('PREVIEW_E2E_PASS '+JSON.stringify({decode:'H.264 MP4',sameSeekPixels:before===after,differentSeekPixels:before!==different,rate,cutAfter}));
       process.exit(0);
