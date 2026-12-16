@@ -123,8 +123,8 @@ export class ScreenCaptureError extends Error {
 
 export interface ScreenCaptureDeps {
   readonly ffmpegPath: string;
-  /** Recording clock (only hrNow and toSourceTime are used). */
-  readonly clock: { hrNow(): bigint; toSourceTime(hrNs: bigint): number | null; now?(): number };
+  /** The run boundary lets playback skip frames buffered before A/V capture begins. */
+  readonly clock: { hrNow(): bigint; toSourceTime(hrNs: bigint): number | null; now?(): number; runStartHr?(index: number): bigint | null };
   /** Startup self-check result (which source filters exist). */
   readonly capabilities: Pick<CaptureCapabilities, 'gfxcapture' | 'ddagrab'>;
   /** Encoder to use; typically `createEncoderSelector(ffmpegPath)()`. */
@@ -452,6 +452,10 @@ export function createScreenCapture(deps: ScreenCaptureDeps): ScreenCapture {
     const previous = runs.at(-1);
     const mediaStart = previous ? previous.mediaStart + previous.mediaDuration : 0;
     const error = reason === 'error' ? classifyFfmpegError(run.stderrTail).detail || `exit ${String(exit.code)}` : undefined;
+    const start = deps.clock.runStartHr?.(run.index);
+    const lead = start != null && firstFrameHr !== null ? Number(start - firstFrameHr) / 1e9 : 0;
+    // Retain at least one frame, even if the user stops immediately after startup.
+    const preroll = Math.max(0, Math.min(Math.round(lead * fps), frames - 1)) / fps;
     runs.push({
       runIndex: run.index,
       segments,
@@ -460,6 +464,7 @@ export function createScreenCapture(deps: ScreenCaptureDeps): ScreenCapture {
       frames,
       mediaStart,
       mediaDuration: frames / fps,
+      ...(preroll > 0 ? { preroll } : {}),
       firstFrameHrNs: firstFrameHr === null ? null : firstFrameHr.toString(),
       sourceTimeStart: (firstFrameHr === null ? null : deps.clock.toSourceTime(firstFrameHr)) ?? run.sourceTimeFloor,
       alignmentJitterMs: alignment?.jitterMs ?? null,

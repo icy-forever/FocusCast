@@ -56,6 +56,8 @@ app.on('browser-window-created', async (_event, window) => {
   firstWindow = false;
   const errors = [];
   const wc = window.webContents;
+  // Seeking is scheduled on animation frames. Concurrent Windows tests can cover this window.
+  wc.setBackgroundThrottling(false);
   wc.on('console-message', (details) => {
     if (details.level === 'error') errors.push(details.message);
   });

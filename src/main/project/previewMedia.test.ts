@@ -19,6 +19,20 @@ afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
 
 const handler = () => createPreviewMediaHandler(async (id, key) => id === ID && key === 'screen' ? media : undefined);
 
+it('excludes encoder preroll without shifting subsequent physical run offsets', async () => {
+  await writeFile(join(dir, 'screen_capture.json'), JSON.stringify({ version: 1, runs: [
+    { sourceTimeStart: 0, mediaStart: 0, mediaDuration: 2, preroll: 0.25 },
+    { sourceTimeStart: 1.75, mediaStart: 2, mediaDuration: 1, preroll: 0.125 },
+    { sourceTimeStart: 2.625, mediaStart: 3, mediaDuration: 1 },
+  ] }));
+  const result = await loadProjectPreview(ID, async (_id, key) => key === 'screen' ? media : undefined);
+  expect(result).toMatchObject({ ok: true, source: { screenTiming: [
+    { sourceTimeStart: 0, mediaStart: 0.25, mediaDuration: 1.75 },
+    { sourceTimeStart: 1.75, mediaStart: 2.125, mediaDuration: 0.875 },
+    { sourceTimeStart: 2.625, mediaStart: 3, mediaDuration: 1 },
+  ] } });
+});
+
 describe('preview protocol', () => {
   it.each([
     ['bytes=0-1', '01', 'bytes 0-1/10'],

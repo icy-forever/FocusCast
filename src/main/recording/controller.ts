@@ -251,7 +251,9 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
         await end(job, 'discard');
         return;
       }
-      clock.start(job.started.firstFrameHrNs ?? undefined);
+      // FFmpeg has already buffered frames when it acknowledges startup. Backdating the
+      // shared clock would insert silence for samples the A/V recorder could never supply.
+      clock.start(job.avPrepared ? undefined : job.started.firstFrameHrNs ?? undefined);
       if (job.avPrepared) {
         try {
           deps.av.start(clock, prepared.paths);
@@ -334,7 +336,7 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
               phase = 'paused';
             } else if (action === 'resume' && phase === 'paused') {
               const first = await job.capture.resume();
-              job.clock.resume(first ?? undefined);
+              job.clock.resume(job.avStarted ? undefined : first ?? undefined);
               if (job.avStarted) deps.av.resume();
               phase = 'recording';
             } else if (action === 'stop') await end(job, 'save');

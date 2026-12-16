@@ -47,6 +47,8 @@ export interface RecordingClock {
    * that they map to null while the clock is paused.
    */
   toSourceTime(hrNs: bigint): number | null;
+  /** Raw timestamp at which the initial or resumed run joined the project clock. */
+  runStartHr(index: number): bigint | null;
   /** All pauses in order. */
   pauses(): readonly PauseSpan[];
 }
@@ -127,6 +129,7 @@ export function createRecordingClock(hr: () => bigint = () => process.hrtime.big
       return nsToSeconds(sourceNsFrozen(hr()));
     },
     hrNow: () => hr(),
+    runStartHr: (index) => index === 0 ? startHr : spans[index - 1]?.endHr ?? null,
     toSourceTime(hrNs) {
       const ns = sourceNs(hrNs);
       return ns === null ? null : nsToSeconds(ns);
