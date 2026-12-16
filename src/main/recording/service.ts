@@ -8,6 +8,7 @@ import { enumerateDxgiOutputs } from '../native/displayAffinity';
 import { getWindowCaptureRect, isIconic, isWindow } from '../native/win32';
 import type { ProjectStore } from '../project/store';
 import { createRecordingController } from './controller';
+import type { DiagnosticKind } from '../security/diagnostics';
 
 interface ServiceOptions {
   readonly root: string;
@@ -16,6 +17,7 @@ interface ServiceOptions {
   readonly getCaptureCapabilities: () => Promise<CaptureCapabilities>;
   readonly listCaptureSources: () => Promise<SourceInfo[]>;
   readonly defaultStyle?: () => Promise<Style | undefined>;
+  readonly report?: (kind: DiagnosticKind, error?: unknown) => void;
 }
 
 export function createRecordingService(opts: ServiceOptions) {
@@ -23,6 +25,7 @@ export function createRecordingService(opts: ServiceOptions) {
   return createRecordingController({
     store: opts.store,
     defaultStyle: opts.defaultStyle,
+    report: opts.report,
     av: opts.av,
     async resolve(request) {
       if (process.platform !== 'win32') throw new Error('屏幕录制需要 Windows。当前平台仍可打开工程预览。');

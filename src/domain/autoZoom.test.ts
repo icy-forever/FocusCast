@@ -102,6 +102,12 @@ describe('generateAutoZoom', () => {
     expect(spans(generateAutoZoom([click(10), click(12.5, 0.8)], params(), 60))).toEqual([[9.5, 14.5]]);
   });
 
+  it('groups decimal timestamps exactly at the configured gap', () => {
+    const settings = params({ mergeGap: 2.5, preRoll: .1, postRoll: .64 });
+    expect(generateAutoZoom([click(1.9), click(4.4)], settings, 8)).toHaveLength(1);
+    expect(generateAutoZoom([click(1.9), click(4.40001)], settings, 8)).toHaveLength(2);
+  });
+
   it('splits clicks further apart than mergeGap (6.2)', () => {
     // With the defaults preRoll + postRoll equals mergeGap, so split groups never overlap.
     expect(spans(generateAutoZoom([click(10), click(12.6, 0.8)], params(), 60))).toEqual([

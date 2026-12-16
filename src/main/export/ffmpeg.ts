@@ -96,7 +96,7 @@ function encoderFlags(codec: VideoEncoder, quality: Extract<ExportOptions, { for
 }
 
 const rawSource = (plan: ExportPlan): string[] => [
-  '-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${plan.width}x${plan.height}`, '-framerate', String(plan.fps), '-i', 'pipe:0',
+  '-protocol_whitelist', 'file,pipe', '-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${plan.width}x${plan.height}`, '-framerate', String(plan.fps), '-i', 'pipe:0',
 ];
 
 export function makeRawArgs(p: ExportPlan, opts: ExportOptions, destination: string, params?: {
@@ -108,8 +108,8 @@ export function makeRawArgs(p: ExportPlan, opts: ExportOptions, destination: str
   }
   if (!params) throw new Error('Missing MP4 encoder configuration');
   const codec = params.encoder;
-  for (const input of params.audio) base.push('-i', input.path);
-  if (params.clicks) base.push('-i', params.clicks);
+  for (const input of params.audio) base.push('-protocol_whitelist', 'file,pipe', '-i', input.path);
+  if (params.clicks) base.push('-protocol_whitelist', 'file,pipe', '-i', params.clicks);
   return [
     ...base, '-/filter_complex', params.filter, '-map', '0:v:0', '-map', '[mixed]',
     '-c:v', codec, ...encoderFlags(codec, opts.quality), '-pix_fmt', 'yuv420p',
@@ -119,11 +119,11 @@ export function makeRawArgs(p: ExportPlan, opts: ExportOptions, destination: str
 }
 
 export function gifArgs(width: number, intermediate: string, palette: string, out: string) {
-  const common = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', intermediate];
+  const common = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-protocol_whitelist', 'file,pipe', '-i', intermediate];
   const scale = `scale=${width}:-2:flags=lanczos`;
   return {
     palette: [...common, '-vf', `${scale},palettegen=stats_mode=diff`, '-frames:v', '1', '-threads', '1', palette],
-    encode: [...common, '-i', palette, '-lavfi', `${scale}[pix];[pix][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle`,
+    encode: [...common, '-protocol_whitelist', 'file,pipe', '-i', palette, '-lavfi', `${scale}[pix];[pix][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle`,
       '-loop', '0', '-map_metadata', '-1', '-f', 'gif', out],
   };
 }

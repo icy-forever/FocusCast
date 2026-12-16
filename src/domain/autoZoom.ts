@@ -225,7 +225,9 @@ function groupClickTimes(times: readonly number[], mergeGap: number): Span[] {
   const groups: Span[] = [];
   for (const t of times) {
     const current = groups.at(-1);
-    if (current !== undefined && t - current.end <= mergeGap) current.end = t;
+    // A decimal gap exactly at the configured threshold can round slightly above it
+    // after timestamp subtraction (like 4.4 - 1.9). Keep inclusive grouping stable.
+    if (current !== undefined && t - current.end <= mergeGap + EPS) current.end = t;
     else groups.push({ start: t, end: t });
   }
   return groups;

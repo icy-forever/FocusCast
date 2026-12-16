@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PrivacySettingsKind } from '../../shared/avCapture';
 import type { ProjectOpenSuccess } from '../../shared/project';
 import type { RecordingCommand, RecordingRequest, RecordingShortcuts, RecordingStatus } from '../../shared/recording';
 import type { SourceSelection } from './SourcePicker';
@@ -84,10 +85,22 @@ export function RecordingControlsOverlay() {
   </main>;
 }
 
+export function PrivacyLinks({ devices }: { readonly devices: readonly PrivacySettingsKind[] }) {
+  const [error, setError] = useState('');
+  if (!devices.length) return null;
+  return <div role="status" aria-label="录制设备权限">
+    <span>系统没有允许使用部分设备。屏幕录像不受影响。</span>
+    {devices.map((kind) => <button type="button" key={kind} onClick={() => {
+      void window.api.invoke('av:openPrivacySettings', kind).catch(() => setError('无法打开系统设置。可从 Windows 设置搜索“隐私”。'));
+    }}>打开{kind === 'microphone' ? '麦克风' : '摄像头'}隐私设置</button>)}
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
 interface Props {
   readonly selection: SourceSelection | null;
   readonly captureReady: boolean;
-  readonly onFinished: (project: ProjectOpenSuccess, warnings: readonly string[]) => void;
+  readonly onFinished: (project: ProjectOpenSuccess, warnings: readonly string[], devices: readonly PrivacySettingsKind[]) => void;
   readonly onBusy: (busy: boolean) => void;
 }
 
@@ -115,7 +128,7 @@ export function RecordingControls({ selection, captureReady, onFinished, onBusy 
     if (status.phase !== 'saved' || !save || save.projectId === delivered.current) return;
     delivered.current = save.projectId;
     void command('clear');
-    onFinished(save, status.warnings);
+    onFinished(save, status.warnings, status.permissions ?? []);
   }, [status, onFinished, command]);
 
   const request = useMemo((): RecordingRequest | null => {
@@ -183,6 +196,7 @@ export function RecordingControls({ selection, captureReady, onFinished, onBusy 
         {hotkeyNotice && <p role="status">{hotkeyNotice}</p>}
       </details>}
       <Controls status={status} command={command} />
+      <PrivacyLinks devices={status.permissions ?? []} />
       {status.warnings.map((warning, i) => <p key={i} role="status">{warning}</p>)}
       {(status.problem || error) && <p role="alert">{status.problem ?? error}</p>}
       {!captureReady && <p>采集组件未就绪；已有工程仍可打开预览。</p>}

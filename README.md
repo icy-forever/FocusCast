@@ -45,6 +45,8 @@ npm start
 
 合成工程的 Electron 预览烟测默认关闭。构建后，在准备好 FFmpeg 的机器上设 `FOCUSCAST_PREVIEW_SMOKE=1` 再运行 `npm test -- src/main/project/preview.smoke.test.ts`。它校验打开工程、解码、拖动前后像素一致、跨剪切点、倍速、暂停与编辑。加设 `FOCUSCAST_SMOKE_EXPORT=1` 时，还会用 FFprobe 检查 MP4 和 GIF、核对编码前像素并验证取消清理。加设 `FOCUSCAST_SMOKE_OVERLAYS=1` 时，使用合成第二视频和合成快捷键检验四类叠加层。加设 `FOCUSCAST_SMOKE_PRESETS=1` 时检验样式应用、撤销与实际 JSON 文件往返。加设 `FOCUSCAST_SMOKE_CATALOG=1` 可从首页恢复合成的断录并重开最近工程。不采集桌面、鼠标、音频或摄像头。需要时用 `FOCUSCAST_SMOKE_FFMPEG` 指定 FFmpeg 路径，用 `FOCUSCAST_SMOKE_FFPROBE` 指定 FFprobe 路径。
 
+`FOCUSCAST_SMOKE_OFFLINE=1` 在合成流程记录会话是否尝试发出外部请求。真机验收参见 [Windows 验收表](docs/windows-acceptance.md)。
+
 默认测试不会运行真实键鼠操作探针。调试采集模块时，请使用无敏感内容的测试环境。输入事件日志 `events.jsonl` 可能包含按键和鼠标操作，提交问题时请先检查日志、录屏、音频和摄像头素材。
 
 ## 开发文档

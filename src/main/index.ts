@@ -28,6 +28,7 @@ import {
   installWebContentsGuards,
   isTrustedIpcSender,
 } from './security/guards';
+import { createDiagnostics } from './security/diagnostics';
 import { installMediaPermissionHandlers } from './security/mediaPermissions';
 import { resolveDevServerOrigin } from './security/networkPolicy';
 import { secureWebPreferences } from './security/webPreferences';
@@ -49,6 +50,11 @@ const mainSenders = new Set<number>();
 
 // Sandbox every renderer, including any created later by dependencies.
 app.enableSandbox();
+// The app is designed to work offline. Dev HMR still uses the explicitly allowed loopback origin.
+app.commandLine.appendSwitch('disable-background-networking');
+app.commandLine.appendSwitch('disable-component-update');
+app.commandLine.appendSwitch('disable-domain-reliability');
+app.commandLine.appendSwitch('disable-sync');
 protocol.registerSchemesAsPrivileged([
   { scheme: PREVIEW_MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true, corsEnabled: true } },
 ]);
@@ -88,7 +94,9 @@ function createMainWindow(): BrowserWindow {
 }
 
 void app.whenReady().then(() => {
-  installNetworkGuardForAllSessions(session.defaultSession, { devServerOrigin, appSchemes: [PREVIEW_MEDIA_SCHEME] });
+  const diagnostics = createDiagnostics(join(app.getPath('userData'), 'logs', 'focuscast.jsonl'));
+  installNetworkGuardForAllSessions(session.defaultSession, { devServerOrigin, appSchemes: [PREVIEW_MEDIA_SCHEME] },
+    () => diagnostics.report('network_request_blocked'));
   installMediaPermissionHandlers(session.defaultSession, entryUrl);
   // Hidden recorder window for system audio, microphone and webcam (task 3.5).
   const avCapture = createAvCapture({
@@ -113,9 +121,7 @@ void app.whenReady().then(() => {
   const projectsRoot = defaultProjectsRoot(app.getPath('videos'));
   const projectStore = createProjectStore({
     root: projectsRoot,
-    onSaveError: (projectId, error) => {
-      console.error('[project] writing project.json failed', projectId, error);
-    },
+    onSaveError: (_projectId, error) => diagnostics.report('project_save_failed', error),
   });
   protocol.handle(PREVIEW_MEDIA_SCHEME, createPreviewMediaHandler((id, key) => projectStore.resolveMedia(id, key)));
   const presets = createPresetService(join(app.getPath('userData'), 'style-presets.json'));
@@ -123,11 +129,13 @@ void app.whenReady().then(() => {
   const recording = createRecordingService({
     root: projectsRoot, store: projectStore, av: avCapture, getCaptureCapabilities, listCaptureSources,
     defaultStyle: presets.defaultStyle,
+    report: diagnostics.report,
   });
   const catalog = createProjectCatalog({ root: projectsRoot, recentFile: join(app.getPath('userData'), 'recent-projects.json'),
     store: projectStore, ffmpeg: async () => (await getCaptureCapabilities()).ffmpegPath,
     recordingBusy: () => !['idle', 'saved', 'error'].includes(recording.status().phase),
     trash: (folder) => shell.trashItem(folder),
+    onRecoveryError: (error) => diagnostics.report('capture_recovery_failed', error),
   });
   const shortcuts = createRecordingShortcuts(process.platform === 'win32'
     ? { register: (key, handler) => globalShortcut.register(key, handler), unregister: (key) => globalShortcut.unregister(key) }
@@ -142,6 +150,7 @@ void app.whenReady().then(() => {
     project: projectStore.snapshot,
     resolveMedia: (id, key) => projectStore.resolveMedia(id, key),
     ffmpegPath: async () => (await getCaptureCapabilities()).ffmpegPath,
+    onExportError: (error) => diagnostics.report('export_failed', error),
   });
   flushProjectsBeforeQuit(app, { async flushAll() {
     await exporter.shutdown();
@@ -149,7 +158,8 @@ void app.whenReady().then(() => {
     await recording.shutdown();
     toolbar?.dispose();
     await projectStore.flushAll();
-  } });
+    await diagnostics.flush();
+  } }, (error) => { diagnostics.report('app_quit_flush_failed', error); void diagnostics.flush(); });
   registerInvokeHandlers(
     ipcMain,
     createInvokeHandlers({

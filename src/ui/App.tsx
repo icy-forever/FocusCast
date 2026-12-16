@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { PrivacySettingsKind } from '../shared/avCapture';
 import type { CaptureCapabilities } from '../shared/capture';
 import type { ProjectOpenSuccess } from '../shared/project';
 import { ProjectPreview } from './project/ProjectPreview';
@@ -126,12 +127,13 @@ export function App() {
   const [selected, setSelected] = useState<SourceSelection | null>(null);
   const [recording, setRecording] = useState(false);
   const [recordNotices, setRecordNotices] = useState<readonly string[]>([]);
+  const [privacy, setPrivacy] = useState<readonly PrivacySettingsKind[]>([]);
   const version = useAppVersion();
   const capture = useCaptureCapabilities();
   const capabilities = capabilitiesView(capture);
   const captureReady = capture.status === 'ready' && (capture.capabilities.gfxcapture || capture.capabilities.ddagrab);
-  if (opened) return <ProjectPreview key={opened.projectId} opened={opened} notices={recordNotices} onHome={() => {
-    setRecordNotices([]);
+  if (opened) return <ProjectPreview key={opened.projectId} opened={opened} notices={recordNotices} privacy={privacy} onHome={() => {
+    setRecordNotices([]); setPrivacy([]);
     setOpened(null);
   }} />;
 
@@ -149,7 +151,7 @@ export function App() {
 
       <SourcePicker onSelectionChange={setSelected} />
       <RecordingControls selection={selected} captureReady={captureReady} onBusy={setRecording}
-        onFinished={(project, notices) => { setRecording(false); setRecordNotices(notices); setOpened(project); }} />
+        onFinished={(project, notices, devices) => { setRecording(false); setRecordNotices(notices); setPrivacy(devices); setOpened(project); }} />
 
       {!recording && <RecentProjects onOpened={(project, notice) => { setRecordNotices(notice ? [notice] : []); setOpened(project); }} />}
       <footer className="home__footer">
