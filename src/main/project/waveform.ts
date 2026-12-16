@@ -1,4 +1,6 @@
+import { execFile } from 'node:child_process';
 import { open } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { parseWavHeader } from '../capture/wav';
 import type { TrackWaveform } from '../../shared/preview';
 
@@ -44,4 +46,33 @@ export async function readWavWaveform(file: string): Promise<TrackWaveform | und
     }
     return { duration: frames / fmt.sampleRate, peaks };
   } finally { await handle.close(); }
+}
+
+const run = promisify(execFile);
+const PULSE_RATE = 400;
+
+/**
+ * Imported AAC/M4A can stay compressed on disk. Decode a bounded mono envelope locally;
+ * absolute-value before downsampling avoids erasing alternating high-frequency samples.
+ */
+export async function readTrackWaveform(file: string, getFfmpeg?: () => Promise<string>): Promise<TrackWaveform | undefined> {
+  if (/\.wav$/i.test(file)) return readWavWaveform(file);
+  if (!/\.m4a$/i.test(file) || !getFfmpeg) return;
+  try {
+    const ffmpeg = await getFfmpeg();
+    const { stdout } = await run(ffmpeg, ['-v','error','-nostdin','-protocol_whitelist','file,pipe','-f','mov',
+      '-i',file,'-map','0:a:0','-vn','-af','aeval=abs(val(0)),aresample=400','-ac','1','-ar',String(PULSE_RATE),
+      '-c:a','pcm_f32le','-f','f32le','pipe:1'], { windowsHide:true, encoding:'buffer', timeout:5000, maxBuffer:8*1024*1024 });
+    const bytes = Buffer.from(stdout);
+    const ns = Math.floor(bytes.length / 4);
+    const bins = Math.min(BINS, ns);
+    if (bins === 0) return;
+    const peaks = new Array<number>(bins).fill(0);
+    for (let i = 0; i < ns; i++) {
+      const at = Math.min(bins - 1, Math.floor(i / ns * bins));
+      const sample = bytes.readFloatLE(i * 4);
+      if (Number.isFinite(sample)) peaks[at] = Math.max(peaks[at]!, Math.min(1, Math.max(0, sample)));
+    }
+    return { duration: ns / PULSE_RATE, peaks };
+  } catch { return; }
 }

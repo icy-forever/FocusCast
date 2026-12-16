@@ -72,11 +72,12 @@ export function createProjectInvokeHandlers<E>(
   store: ProjectIpcStore,
   dialogs: ProjectDialogs<E>,
   remember: (folder: string) => Promise<void> = async () => undefined,
+  getFfmpeg?: () => Promise<string>,
 ): Pick<InvokeHandlerMap<E>, ProjectInvokeChannel> {
   return {
     'project:preview': {
       parseArgs: (args) => parseArgsWith(ProjectIdArgsSchema, args),
-      handle: (_event, projectId) => loadProjectPreview(projectId, (id, key) => store.resolveMedia(id, key), true),
+      handle: (_event, projectId) => loadProjectPreview(projectId, (id, key) => store.resolveMedia(id, key), true, getFfmpeg),
     },
     'project:update': {
       parseArgs: (args) => {

@@ -6,7 +6,7 @@
  * version). `migrateToCurrent` reads `formatVersion` from the raw JSON, applies the chain in
  * order and validates the result with `parseProject`.
  *
- * Only version 1 exists so far, so the production registry is empty; tests inject fake chains.
+ * Version 2 adds non-destructive video split boundaries; earlier recordings open with no splits.
  */
 import { CURRENT_FORMAT_VERSION, parseProject, type ProjectIssue, type ProjectModel } from '../model';
 import { deepClone } from '../util/clone';
@@ -23,8 +23,12 @@ export interface Migration {
   migrate(raw: unknown): unknown;
 }
 
-/** Production migrations, oldest first. Empty while version 1 is the only format. */
-export const MIGRATIONS: readonly Migration[] = Object.freeze([]);
+/** Production migrations, oldest first. Existing files are backed up by ProjectStore. */
+export const MIGRATIONS: readonly Migration[] = Object.freeze([
+  { from: 1, to: 2, migrate(raw: unknown) {
+    return { ...(raw as Record<string, unknown>), formatVersion: 2, videoSplits: [] };
+  } },
+]);
 
 /**
  * Why migrating failed:

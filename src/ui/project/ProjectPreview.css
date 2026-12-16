@@ -75,5 +75,5 @@
 .overlay-editor__row input[type="number"] { width: 4.5rem; }
 .overlay-editor__row input[type="text"] { width: 8rem; }
 .overlay-editor__rail { height: 1.65rem; position: relative; border-radius: .25rem; background: #241d31; }
-.overlay-editor__rail button { position: absolute; inset-block: 0; min-width: 3px; overflow: hidden; white-space: nowrap; padding: 0 2px; }
+.overlay-editor__rail button { position: absolute; inset-block: 0; min-width: 3px; touch-action: none; cursor: grab; overflow: hidden; white-space: nowrap; padding: 0 2px; }
 .overlay-editor__playhead { position: absolute; z-index: 1; pointer-events: none; background: #d2aaff; inset-block: 0; width: 1px; }

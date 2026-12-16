@@ -10,10 +10,10 @@ import {
   type Migration,
 } from './index';
 
-// Fake history for the tests (CURRENT_FORMAT_VERSION is 1):
+// Fake history for the tests before reaching the current format:
 //   v-1: flat fields `screenFile`, `logFile`, `size: [w, h]`, `length`.
 //   v0:  current field names, but no edit data or style yet.
-//   v1:  the current format.
+//   current: the latest format.
 interface V0 {
   formatVersion: 0;
   media: { screen: string };
@@ -40,7 +40,7 @@ const vMinus1ToV0: Migration = {
 
 const v0ToV1: Migration = {
   from: 0,
-  to: 1,
+  to: CURRENT_FORMAT_VERSION,
   migrate(raw) {
     const r = raw as V0;
     return createDefaultProject({
@@ -75,7 +75,7 @@ describe('migrateToCurrent', () => {
     const result = migrateToCurrent(vMinus1(), FAKE_CHAIN);
     if (!result.ok) throw new Error(JSON.stringify(result));
     expect(result.fromVersion).toBe(-1);
-    expect(result.applied).toEqual([0, 1]);
+    expect(result.applied).toEqual([0, CURRENT_FORMAT_VERSION]);
     expect(deepEqual(result.project, expectedV1())).toBe(true);
   });
 
@@ -88,7 +88,16 @@ describe('migrateToCurrent', () => {
       inputLogRef: 'events.jsonl',
     };
     const result = migrateToCurrent(v0, FAKE_CHAIN);
-    expect(result).toMatchObject({ ok: true, fromVersion: 0, applied: [1] });
+    expect(result).toMatchObject({ ok: true, fromVersion: 0, applied: [CURRENT_FORMAT_VERSION] });
+  });
+
+  it('opens the original released shape without changing edit content', () => {
+    const { videoSplits, ...rest } = expectedV1();
+    const legacy = { ...rest, formatVersion: 1 };
+    const result = migrateToCurrent(legacy);
+    expect(result).toMatchObject({ ok: true, fromVersion: 1, applied: [CURRENT_FORMAT_VERSION] });
+    expect(result.ok && result.project).toEqual({ ...legacy, formatVersion: CURRENT_FORMAT_VERSION, videoSplits });
+    expect(legacy).not.toHaveProperty('videoSplits');
   });
 
   it('passes current-version data straight to validation', () => {
@@ -101,7 +110,7 @@ describe('migrateToCurrent', () => {
   it('never mutates the input, even when a migration mutates its argument', () => {
     const mutating: Migration = {
       from: 0,
-      to: 1,
+      to: CURRENT_FORMAT_VERSION,
       migrate(raw) {
         const r = raw as Omit<V0, 'inputLogRef'> & { inputLogRef?: string };
         r.media.screen = 'changed.mp4';
@@ -138,7 +147,7 @@ describe('migrateToCurrent', () => {
       reason: 'no_path',
       fromVersion: -2,
     });
-    // The production registry has no migrations yet, so anything below 1 has no path.
+    // Production begins at 1, before the first historical recording format.
     expect(migrateToCurrent(vMinus1())).toMatchObject({ ok: false, reason: 'no_path' });
   });
 
@@ -152,8 +161,8 @@ describe('migrateToCurrent', () => {
   });
 
   it('reports a migration that throws or produces the wrong version', () => {
-    const throwing: Migration = { from: 0, to: 1, migrate: () => { throw new Error('boom'); } };
-    const wrongVersion: Migration = { from: 0, to: 1, migrate: (raw) => ({ ...(raw as object), formatVersion: 0 }) };
+    const throwing: Migration = { from: 0, to: CURRENT_FORMAT_VERSION, migrate: () => { throw new Error('boom'); } };
+    const wrongVersion: Migration = { from: 0, to: CURRENT_FORMAT_VERSION, migrate: (raw) => ({ ...(raw as object), formatVersion: 0 }) };
     const v0 = { formatVersion: 0 };
     expect(migrateToCurrent(v0, [throwing])).toMatchObject({
       ok: false,
@@ -165,7 +174,7 @@ describe('migrateToCurrent', () => {
   });
 
   it('reports migrated data that does not match the current format with field paths', () => {
-    const sloppy: Migration = { from: 0, to: 1, migrate: () => ({ ...expectedV1(), duration: -1 }) };
+    const sloppy: Migration = { from: 0, to: CURRENT_FORMAT_VERSION, migrate: () => ({ ...expectedV1(), duration: -1 }) };
     expect(migrateToCurrent({ formatVersion: 0 }, [sloppy])).toMatchObject({
       ok: false,
       reason: 'invalid',
@@ -177,7 +186,7 @@ describe('migrateToCurrent', () => {
 
 describe('planMigrations', () => {
   it('follows the chain and rejects gaps, loops and overshoots', () => {
-    expect(planMigrations(-1, 1, FAKE_CHAIN)).toEqual([vMinus1ToV0, v0ToV1]);
+    expect(planMigrations(-1, CURRENT_FORMAT_VERSION, FAKE_CHAIN)).toEqual([vMinus1ToV0, v0ToV1]);
     expect(planMigrations(1, 1, FAKE_CHAIN)).toEqual([]);
     expect(planMigrations(-1, 1, [vMinus1ToV0])).toBeUndefined();
     expect(planMigrations(0, 1, [{ from: 0, to: 0, migrate: (r) => r }])).toBeUndefined();
@@ -193,7 +202,7 @@ describe('registry', () => {
 
   it('flags broken registries', () => {
     const noop = (r: unknown) => r;
-    expect(migrationRegistryProblems(FAKE_CHAIN, 1)).toEqual([]);
+    expect(migrationRegistryProblems(FAKE_CHAIN, CURRENT_FORMAT_VERSION)).toEqual([]);
     expect(
       migrationRegistryProblems(
         [

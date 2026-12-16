@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  CURRENT_FORMAT_VERSION,
   createDefaultProject,
   createDefaultStyle,
   deepEqual,
@@ -148,7 +149,7 @@ describe('create and finalize', () => {
     await writeFile(prepared.paths.screen, 'not really a video');
 
     const text = await readFile(prepared.paths.projectFile, 'utf8');
-    expect(text.startsWith('{\n  "formatVersion": 1,\n')).toBe(true);
+    expect(text.startsWith(`{\n  "formatVersion": ${CURRENT_FORMAT_VERSION},\n`)).toBe(true);
     expect(text.endsWith('}\n')).toBe(true);
     expect(JSON.parse(text)).toMatchObject({
       media: { screen: 'media/screen.mp4', audioMic: 'media/audio_mic.wav' },

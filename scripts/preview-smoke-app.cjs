@@ -215,6 +215,31 @@ app.on('browser-window-created', async (_event, window) => {
         assert.equal(await digest(), keys, 'undo restores the exact shortcut and composed pixels');
         console.log('OVERLAYS_E2E_PASS');
       }
+      if (process.env.FOCUSCAST_SMOKE_SPLIT === '1') {
+        await seek(1.55, 1.55);
+        await evalIn("document.querySelector('.timeline__shot').click()");
+        await button('在预览中设定焦点');
+        const readBox = "document.querySelector('[data-focus-x]')?.dataset.focusX";
+        const originalX = await evalIn(readBox);
+        assert.notEqual(originalX, null);
+        assert.notEqual(originalX, undefined);
+        await evalIn("document.querySelector('.project-preview__stage canvas').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))");
+        await probe(`Math.abs(Number(${readBox})-(${Number(originalX)}-.01))<1e-6`);
+        await button('撤销');
+        await probe(`(${readBox})===${JSON.stringify(originalX)}`);
+        await button('取消选点');
+        await seek(1.75, 1.75);
+        const full = await evalIn("Number(document.querySelector('.project-preview__seek input').max)");
+        const key = (name) => evalIn(`document.querySelector('.timeline').dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(name)},bubbles:true}))`);
+        await key('s');
+        await probe("document.querySelectorAll('.timeline__clip').length === 2 && Boolean(document.querySelector('.timeline__clip[data-selected=true]'))");
+        assert.equal(await evalIn("Number(document.querySelector('.project-preview__seek input').max)"),full,'split is not a cut');
+        await key('Delete');
+        await probe("Math.abs(Number(document.querySelector('.project-preview__seek input').max)-1.75)<.01");
+        await button('撤销');
+        await probe(`Math.abs(Number(document.querySelector('.project-preview__seek input').max)-${full})<.01`);
+        console.log('SPLIT_E2E_PASS');
+      }
       if (process.env.FOCUSCAST_SMOKE_ASSET === '1') {
         const trimEdge = `document.querySelector('[aria-label="拖动视频开头"]')`;
         await evalIn(`${trimEdge}.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
@@ -293,6 +318,11 @@ app.on('browser-window-created', async (_event, window) => {
       const saved = JSON.parse(await readFile(path.join(fixture, 'project.json'), 'utf8'));
       assert.equal(saved.zoomSegments.length, 2);
       assert.equal(saved.style.aspect, '16:9');
+      if (process.env.FOCUSCAST_SMOKE_SPLIT === '1') {
+        assert.equal(saved.formatVersion, 2);
+        assert.deepEqual(saved.videoSplits, [1.75]);
+        assert.equal((await readdir(path.join(fixture,'backups'))).some((name)=>name.startsWith('project.v1.')), true);
+      }
       assert.deepEqual(errors,[]);
       if (process.env.FOCUSCAST_SMOKE_OFFLINE === '1') {
         assert.equal(watched, true, 'network request monitoring was attached');

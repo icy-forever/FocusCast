@@ -1,5 +1,6 @@
+import { useRef, useState } from 'react';
 import type { Annotation, LayoutSegment, ProjectModel, Style, TimeRange, WebcamLayout } from '../../domain/model';
-import { timelineSpan } from '../../domain/zoomEdits';
+import { snapTimelineTime, timelineSpan } from '../../domain/zoomEdits';
 import type { TimeMapper } from '../../domain/timeMapper';
 
 const labels = { hidden: '隐藏', pip: '画中画', fullscreen: '满屏', split: '左右分屏' } as const;
@@ -56,25 +57,65 @@ function Bounds({ value, min = 0, max, set }: { value: TimeRange; min?: number; 
   </>;
 }
 
-function Rail({ title, times, active, time, go }: {
+function Rail({ title, times, active, time, go, move }: {
   readonly title: string; readonly times: readonly { range: TimeRange; name: string }[];
   readonly active: number; readonly time: TimeMapper; readonly go: (t: number) => void;
+  readonly move: (i: number, sourceDelta: number) => void;
 }) {
   const total = time.totalOutput();
-  return <div className="overlay-editor__rail" aria-label={title}>
+  const rail = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ i: number; x: number; output: number; density: number; delta?: number } | null>(null);
+  const suppressClick = useRef(false);
+  const [ghost, setGhost] = useState<{ i: number; px: number }>();
+  return <div className="overlay-editor__rail" aria-label={title} ref={rail}>
     {total > 0 && <>
       <span className="overlay-editor__playhead" style={{ left: `${unit(active / total) * 100}%` }} />
       {times.map(({ range, name }, i) => {
         const span = timelineSpan(time, range.start, range.end);
-        return span && <button type="button" key={i} title={name} aria-label={`定位到${name}`}
-          style={{ left: `${span.start / total * 100}%`, width: `${(span.end - span.start) / total * 100}%` }}
-          onClick={() => go(span.start)}>{name}</button>;
+        return span && <button type="button" key={i} title={`${name}：拖动改位置`} aria-label={`定位到${name}`}
+          style={{ left: `${span.start / total * 100}%`, width: `${(span.end - span.start) / total * 100}%`,
+            ...(ghost?.i === i ? { transform: `translateX(${ghost.px}px)`, zIndex: 2 } : {}) }}
+          onPointerDown={(event) => {
+            if (event.button !== 0 || !rail.current) return;
+            suppressClick.current = false;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            drag.current = { i, x: event.clientX, density: rail.current.getBoundingClientRect().width / total, output: span.start };
+          }}
+          onPointerMove={(event) => {
+            const job = drag.current;
+            if (!job || job.density <= 0 || (job.delta === undefined && Math.abs(event.clientX - job.x) < 2)) return;
+            const candidates = [active, ...time.cutBoundariesOutput(), ...times.flatMap((x,j) => {
+              const s = j === i ? null : timelineSpan(time, x.range.start, x.range.end);
+              return s ? [s.start,s.end] : [];
+            })];
+            const target = snapTimelineTime(Math.max(0, Math.min(total, job.output + (event.clientX - job.x) / job.density)),
+              candidates, job.density, event.altKey);
+            job.delta = time.toSource(target) - time.toSource(job.output);
+            setGhost({ i, px: (target - job.output) * job.density });
+          }}
+          onPointerUp={() => {
+            const next = drag.current;
+            drag.current = null; setGhost(undefined);
+            if (next?.delta !== undefined) { suppressClick.current = true; move(i, next.delta); }
+          }}
+          onPointerCancel={() => { drag.current = null; setGhost(undefined); }}
+          onClick={() => {
+            if (suppressClick.current) { suppressClick.current = false; return; }
+            go(span.start);
+          }}>{name}</button>;
       })}
     </>}
   </div>;
 }
 
+function moveSpan(range: TimeRange, delta: number, low: number, high: number): TimeRange {
+  const duration = range.end - range.start;
+  const start = Math.max(low, Math.min(high - duration, range.start + delta));
+  return { start, end: start + duration };
+}
+
 export function OverlayControls({ project: p, time, output, hasCamera, hasKeys, onEdit, onPick, onCameraPick, onSeek }: Props) {
+  const layouts = [...p.layoutSegments].sort((a, b) => a.start - b.start);
   const camera = p.style.webcam;
   const keys = p.style.keystroke;
   const start = time.toSource(output);
@@ -83,13 +124,13 @@ export function OverlayControls({ project: p, time, output, hasCamera, hasKeys, 
   const changeStyle = <K extends 'webcam' | 'keystroke'>(name: K, patch: Partial<Style[K]>) =>
     onEdit({ ...p, style: { ...p.style, [name]: { ...p.style[name], ...patch } } });
   const writeLayout = (list: LayoutSegment[]) => onEdit({ ...p, layoutSegments: list.sort((a, b) => a.start - b.start) });
-  const layoutAt = p.layoutSegments.findIndex((range) => start >= range.start && start < range.end);
+  const layoutAt = layouts.findIndex((range) => start >= range.start && start < range.end);
   function chooseLayout(layout: WebcamLayout): void {
     if (layoutAt >= 0) {
-      writeLayout(p.layoutSegments.map((x, i) => i === layoutAt ? { ...x, layout } : x));
+      writeLayout(layouts.map((x, i) => i === layoutAt ? { ...x, layout } : x));
       return;
     }
-    const next = p.layoutSegments.find((x) => x.start > start);
+    const next = layouts.find((x) => x.start > start);
     const right = Math.min(end, next?.start ?? end);
     if (right > start) writeLayout([...p.layoutSegments, { id: uuid(), start, end: right, layout }]);
   }
@@ -112,7 +153,9 @@ export function OverlayControls({ project: p, time, output, hasCamera, hasKeys, 
     <fieldset disabled={!hasCamera}>
       <legend>摄像头轨</legend>
       {!hasCamera && <small>这个工程没有录到摄像头。</small>}
-      <Rail title="摄像头布局时间轴" times={p.layoutSegments.map((r) => ({ range: r, name: labels[r.layout] }))} time={time} active={output} go={onSeek} />
+      <Rail title="摄像头布局时间轴" times={layouts.map((r) => ({ range: r, name: labels[r.layout] }))} time={time} active={output} go={onSeek}
+        move={(i,d) => writeLayout(layouts.map((r,j) => j === i ? { ...r,
+          ...moveSpan(r,d,layouts[i-1]?.end ?? 0,layouts[i+1]?.start ?? p.duration) } : r))} />
       <div className="overlay-editor__row">
         {(Object.keys(labels) as WebcamLayout[]).map((type) => <button type="button" key={type} disabled={!hasSpan} onClick={() => chooseLayout(type)}>{labels[type]}</button>)}
       </div>
@@ -133,17 +176,18 @@ export function OverlayControls({ project: p, time, output, hasCamera, hasKeys, 
         <Toggle name="阴影" value={camera.shadow} set={(shadow) => changeStyle('webcam', { shadow })} />
         <Toggle name="缩放时缩小" value={camera.shrinkOnZoom} set={(shrinkOnZoom) => changeStyle('webcam', { shrinkOnZoom })} />
       </div>
-      {p.layoutSegments.map((r, i) => <div className="overlay-editor__row" key={r.id}>
+      {layouts.map((r, i) => <div className="overlay-editor__row" key={r.id}>
         <strong>{labels[r.layout]}</strong>
-        <Bounds value={r} min={p.layoutSegments[i - 1]?.end} max={p.layoutSegments[i + 1]?.start ?? p.duration}
-          set={(span) => writeLayout(p.layoutSegments.map((s) => s.id === r.id ? { ...s, ...span } : s))} />
+        <Bounds value={r} min={layouts[i - 1]?.end} max={layouts[i + 1]?.start ?? p.duration}
+          set={(span) => writeLayout(layouts.map((s) => s.id === r.id ? { ...s, ...span } : s))} />
         <button type="button" onClick={() => writeLayout(p.layoutSegments.filter((s) => s.id !== r.id))}>删除布局段</button>
       </div>)}
     </fieldset>
     <fieldset disabled={!hasKeys}>
       <legend>按键轨（仅已录按键）</legend>
       {!hasKeys && <small>只有录制时显式启用按键记录的工程有这条轨道。</small>}
-      <Rail title="隐藏按键时间轴" times={p.keystrokeHideRanges.map((r) => ({ range: r, name: '隐藏' }))} time={time} active={output} go={onSeek} />
+      <Rail title="隐藏按键时间轴" times={p.keystrokeHideRanges.map((r) => ({ range: r, name: '隐藏' }))} time={time} active={output} go={onSeek}
+        move={(i,d) => onEdit({ ...p, keystrokeHideRanges: p.keystrokeHideRanges.map((r,j) => i === j ? moveSpan(r,d,0,p.duration) : r) })} />
       <div className="overlay-editor__row">
         <Toggle name="显示已录按键" value={keys.enabled} set={(enabled) => changeStyle('keystroke', { enabled })} />
         <EnumPick name="按键模式" value={keys.mode} labels={{ shortcuts: '仅快捷键', all: '全部按键' }} set={(mode) => changeStyle('keystroke', { mode })} />
@@ -159,7 +203,8 @@ export function OverlayControls({ project: p, time, output, hasCamera, hasKeys, 
     </fieldset>
     <fieldset>
       <legend>标注轨</legend>
-      <Rail title="标注时间轴" times={p.annotations.map((r) => ({ range: r, name: markLabels[r.kind] }))} time={time} active={output} go={onSeek} />
+      <Rail title="标注时间轴" times={p.annotations.map((r) => ({ range: r, name: markLabels[r.kind] }))} time={time} active={output} go={onSeek}
+        move={(i,d) => onEdit({ ...p, annotations: p.annotations.map((r,j) => i === j ? { ...r, ...moveSpan(r,d,0,p.duration) } : r) })} />
       <div className="overlay-editor__row">
         {(Object.keys(markLabels) as Annotation['kind'][]).map((kind) => <button type="button" key={kind} disabled={!hasSpan}
           onClick={() => addMark(kind)}>添加{markLabels[kind]}</button>)}

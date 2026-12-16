@@ -154,6 +154,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
   const playhead = useRef(0);
   const priorTime = useRef(scene.time);
   const [focus, setFocus] = useState<string | null>(null);
+  const [focusDraft, setFocusDraft] = useState<{ x: number; y: number }>();
   const [annotationPick, setAnnotationPick] = useState<string | null>(null);
   const [cameraPick, setCameraPick] = useState(false);
   const [imageNotice, setImageNotice] = useState('');
@@ -254,14 +255,15 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
   const picked = project.annotations.find((a) => a.id === annotationPick);
   const ctx = (activeShot || picked || cameraPick) ? scene.frameAt(scene.time.toSource(time), quality, 'export') : undefined;
   const box = activeShot && ctx ? (() => {
-    const view = clampViewport({ cx: activeShot.focus?.x ?? 0.5, cy: activeShot.focus?.y ?? 0.5, scale: activeShot.scale }, ctx.layout, ctx.style.zoomMode);
+    const view = clampViewport({ cx: focusDraft?.x ?? activeShot.focus?.x ?? 0.5, cy: focusDraft?.y ?? activeShot.focus?.y ?? 0.5, scale: activeShot.scale }, ctx.layout, ctx.style.zoomMode);
     const rect = visibleSourceRect(view, ctx.layout, ctx.style.zoomMode);
     const a = sourceToCanvas(rect, ctx.viewport, ctx.layout, ctx.style.zoomMode);
     const b = sourceToCanvas({ x: rect.x + rect.w, y: rect.y + rect.h }, ctx.viewport, ctx.layout, ctx.style.zoomMode);
     return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
   })() : undefined;
 
-  function pickFocus(event: PointerEvent<HTMLCanvasElement>): void {
+  const norm = (v: number) => Math.min(1, Math.max(0, v));
+  function coordinates(event: PointerEvent<HTMLCanvasElement>) {
     if ((!activeShot && !picked && !cameraPick) || !ctx) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const { width, height } = ctx.layout.canvas;
@@ -271,7 +273,18 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
     const y = (event.clientY - rect.top - (rect.height - height * scale) / 2) / scale;
     if (x < 0 || x > width || y < 0 || y > height) return;
     const point = canvasToSource({ x, y }, ctx.viewport, ctx.layout, ctx.style.zoomMode);
-    const norm = (v: number) => Math.min(1, Math.max(0, v));
+    return { x, y, width, height, point };
+  }
+  function commitFocus(id: string, point: { x: number; y: number }): void {
+    onEdit({ ...project, zoomSegments: project.zoomSegments.map((shot) => shot.id === id ? {
+      ...shot, focusMode: 'fixed', focus: { x: norm(point.x), y: norm(point.y) }, origin: 'manual',
+    } : shot) });
+  }
+  function pickFocus(event: PointerEvent<HTMLCanvasElement>): void {
+    const position = coordinates(event);
+    setFocusDraft(undefined);
+    if (!position) return;
+    const { x, y, width, height, point } = position;
     if (cameraPick) {
       onEdit({ ...project, style: { ...project.style,
         webcam: { ...project.style.webcam, position: 'custom', customPos: { x: norm(x / width), y: norm(y / height) } } } });
@@ -289,9 +302,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       return;
     }
     if (!activeShot) return;
-    onEdit({ ...project, zoomSegments: project.zoomSegments.map((shot) => shot.id === activeShot.id ? {
-      ...shot, focusMode: 'fixed', focus: { x: norm(point.x), y: norm(point.y) }, origin: 'manual',
-    } : shot) });
+    commitFocus(activeShot.id, point);
     setFocus(null);
   }
 
@@ -299,7 +310,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
     <div className="project-preview__workspace">
     <div className="project-preview__workbench" ref={surface}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') { setCameraPick(false); setAnnotationPick(null); setFocus(null); }
+        if (event.key === 'Escape') { setCameraPick(false); setAnnotationPick(null); setFocus(null); setFocusDraft(undefined); }
         if (event.code === 'Space' && event.target === event.currentTarget && !disabled) {
           event.preventDefault();
           toggle();
@@ -311,6 +322,22 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
           onPointerDown={(event) => {
             if (event.button === 0 && (activeShot || picked || cameraPick)) event.currentTarget.setPointerCapture(event.pointerId);
           }}
+          tabIndex={activeShot ? 0 : -1}
+          onKeyDown={(event) => {
+            if (!activeShot || picked || cameraPick || !event.key.startsWith('Arrow')) return;
+            event.preventDefault();
+            const direction: Record<string, readonly [number, number]> = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1] };
+            const [dx, dy] = direction[event.key] ?? [0,0];
+            const step = event.shiftKey ? .05 : .01;
+            commitFocus(activeShot.id, { x: (activeShot.focus?.x ?? .5) + (dx ?? 0)*step,
+              y: (activeShot.focus?.y ?? .5) + (dy ?? 0)*step });
+          }}
+          onPointerMove={(event) => {
+            if (!activeShot || picked || cameraPick || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            const point = coordinates(event)?.point;
+            if (point) setFocusDraft({ x: norm(point.x), y: norm(point.y) });
+          }}
+          onPointerCancel={() => setFocusDraft(undefined)}
           onPointerUp={(event) => { if (event.button === 0) pickFocus(event); }} />
         {ctx && box && <svg className="project-preview__focus" viewBox={`0 0 ${ctx.layout.canvas.width} ${ctx.layout.canvas.height}`} aria-hidden="true">
           <rect {...box} fill="none" stroke="#c4a9ff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
@@ -318,6 +345,10 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
         <video className="project-preview__decoder" aria-hidden="true" preload="auto" crossOrigin="anonymous" src={source.screen} muted playsInline ref={screen} />
         {source.webcam && <video className="project-preview__decoder" aria-hidden="true" preload="auto" crossOrigin="anonymous" src={source.webcam} muted playsInline ref={secondary} />}
       </div>
+      {activeShot && <p role="status" className="project-preview__notice" data-focus-x={activeShot.focus?.x ?? .5}>
+        焦点位置：{Math.round((focusDraft?.x ?? activeShot.focus?.x ?? .5)*100)}%、{Math.round((focusDraft?.y ?? activeShot.focus?.y ?? .5)*100)}%。
+        可拖动，或用方向键微调。
+      </p>}
       {(picked || cameraPick) && <p role="status" className="project-preview__notice">在预览中拖动到目标位置，Esc 取消。</p>}
       {imageNotice && <p role="status" className="project-preview__notice">{imageNotice}</p>}
       {source.notice && <p role="status" className="project-preview__notice">{source.notice}</p>}
@@ -336,9 +367,9 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
         <button type="button" onClick={() => void fullscreen()}>全屏</button>
       </div>
     </div>
-    <TimelineEditor project={project} time={scene.time} output={Math.min(time, total)} events={source.events}
+    <TimelineEditor project={project} time={scene.time} fps={source.fps ?? 30} output={Math.min(time, total)} events={source.events}
       systemWaveform={source.systemWaveform} micWaveform={source.micWaveform}
-      canUndo={canUndo} canRedo={canRedo} selectedFocus={focus} onFocus={setFocus} onSeek={(t) => transport.current?.seek(t)}
+      canUndo={canUndo} canRedo={canRedo} selectedFocus={focus} onFocus={(id) => { setFocusDraft(undefined); setFocus(id); if (id) canvas.current?.focus(); }} onSeek={(t) => transport.current?.seek(t)}
       onBackground={chooseBackground} onPlay={toggle} onEdit={onEdit} onUndo={onUndo} onRedo={onRedo} />
     <OverlayControls project={project} time={scene.time} output={Math.min(time, total)} hasCamera={Boolean(source.webcam)}
       hasKeys={Boolean(source.keys)} onEdit={onEdit} onPick={(id) => { setCameraPick(false); setFocus(null); setAnnotationPick(id); surface.current?.focus(); }}

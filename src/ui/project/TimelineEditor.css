@@ -30,6 +30,9 @@
 .timeline__trim-handle[data-edge="start"] { left: 0; }
 .timeline__trim-handle[data-edge="end"] { right: 0; }
 .timeline__trim-ghost { position: absolute; z-index: 4; background: #f6bb68; width: 2px; inset-block: 0; pointer-events: none; }
+.timeline .timeline__clip { position:absolute; inset-block:2px; min-height:0; background:#50627240; border-radius:3px; border:1px solid #65769485; padding:0; z-index:1; }
+.timeline .timeline__clip[data-selected=true] { background:#506f9f86; border-color:#a8caff; }
+.timeline__span, .timeline__click { z-index:2; }
 .timeline__video { cursor:crosshair; }
 .timeline__span {
   position:absolute; inset-block:3px; border-radius:3px; background:#4b79ba8c; pointer-events:none;
