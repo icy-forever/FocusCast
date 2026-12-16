@@ -124,6 +124,17 @@
 
 /* Footer: version chip with the capture self-check line under it */
 
+.recent-projects { margin: 1rem 0; text-align: left; width: min(100%, 980px); }
+.recent-projects h2 { font-size: 1.08rem; margin: 0 0 .5rem; }
+.recent-projects__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; max-height: 235px; overflow: auto; }
+.recent-projects__card { display: grid; gap: .3rem; min-width: 0; text-align: left; }
+.recent-projects__card img, .recent-projects__placeholder { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #191725; color: #bf9eeb; display: grid; place-items: center; }
+.recent-projects__card strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-projects__card small, .recent-projects__recover small { color: #bab3ca; }
+.recent-projects__recover { border: 1px solid #604b76; background: #22182c; border-radius: .65rem; padding: .7rem; margin-bottom: .7rem; }
+.recent-projects__recover p { margin: .2rem 0; }
+.recent-projects__recover-row { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .65rem; margin-top: .35rem; }
+
 .home__footer {
   display: flex;
   flex-direction: column;

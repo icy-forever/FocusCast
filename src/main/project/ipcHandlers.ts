@@ -71,6 +71,7 @@ function parseArgsWith<T>(schema: z.ZodType<T>, args: readonly unknown[]): T {
 export function createProjectInvokeHandlers<E>(
   store: ProjectIpcStore,
   dialogs: ProjectDialogs<E>,
+  remember: (folder: string) => Promise<void> = async () => undefined,
 ): Pick<InvokeHandlerMap<E>, ProjectInvokeChannel> {
   return {
     'project:preview': {
@@ -106,7 +107,9 @@ export function createProjectInvokeHandlers<E>(
         // The user chose this folder in a native dialog, so it may lie outside the root.
         // A folder that vanished in the meantime is reported by `open` as not_found.
         await store.allowDir(folder).catch(() => undefined);
-        return store.open(folder);
+        const result = await store.open(folder);
+        if (result.ok) await remember(result.dir);
+        return result;
       },
     },
     'project:relinkMedia': {
@@ -120,7 +123,11 @@ export function createProjectInvokeHandlers<E>(
     },
     'project:finishOpen': {
       parseArgs: (args) => parseArgsWith(PendingIdArgsSchema, args),
-      handle: (_event, pendingId) => store.finishOpen(pendingId),
+      handle: async (_event, pendingId) => {
+        const result = await store.finishOpen(pendingId);
+        if (result.ok) await remember(result.dir);
+        return result;
+      },
     },
     'project:cancelOpen': {
       parseArgs: (args) => parseArgsWith(PendingIdArgsSchema, args),

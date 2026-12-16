@@ -44,7 +44,7 @@ async function previewTiming(screen: string): Promise<readonly ScreenRunTiming[]
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size > 1024 * 1024) return;
     const parsed = JSON.parse(await handle.readFile('utf8')) as { version?: unknown; runs?: unknown };
-    if (parsed.version !== 1 || !Array.isArray(parsed.runs) || parsed.runs.length === 0) return;
+    if (parsed.version !== 1 || !screen.endsWith('screen.mp4') || !Array.isArray(parsed.runs) || parsed.runs.length === 0) return;
     const spans: ScreenRunTiming[] = [];
     for (const r of parsed.runs) {
       if (!r || typeof r.sourceTimeStart !== 'number' || typeof r.mediaStart !== 'number' ||

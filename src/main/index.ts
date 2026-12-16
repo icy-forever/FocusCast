@@ -14,6 +14,7 @@ import { createRegionPicker } from './capture/regionPicker';
 import { listSources } from './capture/sources';
 import { createInvokeHandlers } from './ipc/handlers';
 import { createExportService } from './export/service';
+import { createProjectCatalog } from './project/catalog';
 import { createPresetService } from './project/presets';
 import { createProjectDialogs } from './project/dialogs';
 import { createPreviewMediaHandler } from './project/previewMedia';
@@ -123,6 +124,11 @@ void app.whenReady().then(() => {
     root: projectsRoot, store: projectStore, av: avCapture, getCaptureCapabilities, listCaptureSources,
     defaultStyle: presets.defaultStyle,
   });
+  const catalog = createProjectCatalog({ root: projectsRoot, recentFile: join(app.getPath('userData'), 'recent-projects.json'),
+    store: projectStore, ffmpeg: async () => (await getCaptureCapabilities()).ffmpegPath,
+    recordingBusy: () => !['idle', 'saved', 'error'].includes(recording.status().phase),
+    trash: (folder) => shell.trashItem(folder),
+  });
   const shortcuts = createRecordingShortcuts(process.platform === 'win32'
     ? { register: (key, handler) => globalShortcut.register(key, handler), unregister: (key) => globalShortcut.unregister(key) }
     : { register: () => false, unregister: () => undefined },
@@ -153,7 +159,7 @@ void app.whenReady().then(() => {
       projectStore,
       projectDialogs,
       av: { avCapture, openExternal: (uri) => shell.openExternal(uri) },
-      recording, shortcuts, exporter, presets,
+      recording, shortcuts, exporter, presets, catalog,
       canControlExport: (event) => mainSenders.has(event.sender.id),
       canControlRecording: (event, action) => mainSenders.has(event.sender.id) ||
         (action !== 'start' && toolbar?.owns(event.sender.id) === true),
