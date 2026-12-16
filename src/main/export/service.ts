@@ -8,6 +8,7 @@ import { constants as fsConstants } from 'node:fs';
 import { access, copyFile, link, mkdtemp, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { BrowserWindow, dialog, shell, type WebContents, type WebPreferences } from 'electron';
+import type { BackgroundImage } from '../../shared/backgroundAssets';
 import type { ProjectModel } from '../../domain/model';
 import { EXPORT_WORKER_HASH, type ExportOptions, type ExportPayload, type ExportStatus } from '../../shared/export';
 import { buildEncoderProbeArgs, VIDEO_ENCODER_PREFERENCE, type VideoEncoder } from '../capture/ffmpegArgs';
@@ -21,6 +22,7 @@ interface ExportDeps {
   readonly project: (id: string) => ProjectModel | undefined;
   readonly resolveMedia: ResolveMedia;
   readonly ffmpegPath: () => Promise<string>;
+  readonly background: (projectId: string, ref: string) => Promise<BackgroundImage | null>;
   readonly onExportError?: (error: unknown) => void;
 }
 
@@ -183,7 +185,9 @@ export function createExportService(deps: ExportDeps) {
         if (encoder !== 'libx264') softwareArgs = makeRawArgs(plan, work.options, out, { encoder: 'libx264', ...common });
       } else args = makeRawArgs(plan, work.options, intermediate);
       signal.throwIfAborted();
-      work.payload = { snapshot, source: found.source, shortEdge: plan.shortEdge, fps: plan.fps,
+      const chosenBackground = snapshot.style.background;
+      const backgroundImage = chosenBackground.type === 'image' ? await deps.background(projectId, chosenBackground.path) : null;
+      work.payload = { snapshot, source: found.source, shortEdge: plan.shortEdge, fps: plan.fps, ...(backgroundImage ? { backgroundImage } : {}),
         width: plan.width, height: plan.height, frames: plan.frames };
       work.started = Date.now();
       work.encoder = makeProcess(binary, args, signal, true);

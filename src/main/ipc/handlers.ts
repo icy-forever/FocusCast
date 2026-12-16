@@ -10,6 +10,8 @@ import { createRecordingHandlers } from '../recording/ipcHandlers';
 import type { RegionPickerService } from '../capture/regionPicker';
 import { parsePickRegionArgs, parseRegionPickedArgs } from '../capture/regionPickerArgs';
 import type { ProjectCatalog } from '../project/catalog';
+import type { BackgroundAssets } from '../project/backgroundAssets';
+import { createBackgroundHandlers } from '../project/backgroundAssetsIpc';
 import { createCatalogHandlers } from '../project/catalogIpc';
 import { createPresetHandlers } from '../project/presetIpc';
 import type { PresetService } from '../project/presets';
@@ -34,6 +36,7 @@ export interface InvokeHandlerDeps {
   readonly exporter: ExportService;
   readonly presets: PresetService;
   readonly catalog: ProjectCatalog;
+  readonly backgroundAssets: BackgroundAssets;
   readonly canControlExport: (event: IpcMainInvokeEvent) => boolean;
   readonly canControlRecording: (event: IpcMainInvokeEvent, action: 'read' | 'start' | 'control') => boolean;
 }
@@ -73,5 +76,6 @@ export function createInvokeHandlers(
     ...createExportHandlers(deps.exporter, deps.canControlExport),
     ...createPresetHandlers(deps.presets, deps.canControlExport),
     ...createCatalogHandlers(deps.catalog, deps.canControlExport),
+    ...createBackgroundHandlers(deps.backgroundAssets, deps.canControlExport),
   };
 }

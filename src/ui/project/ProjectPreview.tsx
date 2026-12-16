@@ -8,6 +8,7 @@ import { TimelineEditor } from './TimelineEditor';
 import { ExportPanel } from './ExportPanel';
 import { OverlayControls } from './OverlayControls';
 import { PresetPanel } from './PresetPanel';
+import { decodeBackground } from './backgroundAsset';
 import { createWebcamPreview } from './webcamPreview';
 import { createScreenTiming } from '../../domain/screenTiming';
 import type { ProjectOpenSuccess } from '../../shared/project';
@@ -155,11 +156,14 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
   const [focus, setFocus] = useState<string | null>(null);
   const [annotationPick, setAnnotationPick] = useState<string | null>(null);
   const [cameraPick, setCameraPick] = useState(false);
+  const [imageNotice, setImageNotice] = useState('');
+  const latestProject = useRef(project); latestProject.current = project;
   const [playing, setPlaying] = useState(false);
   const [quality, setQuality] = useState(1080);
   const [error, setError] = useState('');
   const total = scene.time.totalOutput();
   const mix = project.audio;
+  const imageRef = project.style.background.type === 'image' ? project.style.background.path : undefined;
 
   useEffect(() => {
     if (!screen.current || !canvas.current) return;
@@ -187,6 +191,19 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
         target.dataset['sourceTime'] = String(t);
         target.dataset['webcamReady'] = String(Boolean(picture));
       };
+      let disposed = false;
+      let imageBitmap: ImageBitmap | undefined;
+      setImageNotice('');
+      target.dataset['backgroundReady'] = 'false';
+      if (imageRef) void window.api.invoke('project:backgroundBytes', projectId, imageRef)
+        .then(async (asset) => {
+          if (!asset) throw new Error('Image missing');
+          const bitmap = await decodeBackground(asset);
+          if (disposed) { bitmap.close(); return; }
+          imageBitmap = bitmap;
+          compositor.setImageAsset(imageRef, bitmap);
+          redraw(); target.dataset['backgroundReady'] = 'true';
+        }).catch(() => { if (!disposed) setImageNotice('此工程找不到图片背景，已用占位背景。可重新选一张本地图片。'); });
       const webcam = secondary.current ? createWebcamPreview(secondary.current, redraw) : undefined;
       const pauseWebcam = () => secondary.current?.pause();
       video.addEventListener('pause', pauseWebcam);
@@ -201,6 +218,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       });
       transport.current = playback;
       dispose = () => {
+        disposed = true; imageBitmap?.close();
         video.removeEventListener('pause', pauseWebcam); video.removeEventListener('waiting', pauseWebcam);
         webcam?.dispose(); playback.dispose(); mixEngine.dispose(); compositor.dispose();
       };
@@ -211,7 +229,15 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       transport.current = null;
       dispose?.();
     };
-  }, [scene, source, mix, project.style.clickEffect.sound]);
+  }, [scene, source, mix, projectId, imageRef, project.style.clickEffect.sound]);
+
+  function chooseBackground(): void {
+    void window.api.invoke('project:chooseBackground', projectId).then((result) => {
+      if (!result.ok) { if (result.reason !== 'cancelled') setImageNotice(result.message); return; }
+      const current = latestProject.current;
+      onEdit({ ...current, style: { ...current.style, background: { type: 'image', path: result.ref, blur: 0 } } });
+    }, () => setImageNotice('无法打开本地图片选择窗口。'));
+  }
 
   const toggle = () => playing ? transport.current?.pause() : transport.current?.play();
   const fullscreen = async () => {
@@ -293,6 +319,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
         {source.webcam && <video className="project-preview__decoder" aria-hidden="true" preload="auto" crossOrigin="anonymous" src={source.webcam} muted playsInline ref={secondary} />}
       </div>
       {(picked || cameraPick) && <p role="status" className="project-preview__notice">在预览中拖动到目标位置，Esc 取消。</p>}
+      {imageNotice && <p role="status" className="project-preview__notice">{imageNotice}</p>}
       {source.notice && <p role="status" className="project-preview__notice">{source.notice}</p>}
       {total === 0 && <p role="status" className="project-preview__notice">所有素材均被剪切，暂无可播放的画面。</p>}
       {error && <p role="alert" className="project-preview__notice">{error}</p>}
@@ -312,7 +339,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
     <TimelineEditor project={project} time={scene.time} output={Math.min(time, total)} events={source.events}
       systemWaveform={source.systemWaveform} micWaveform={source.micWaveform}
       canUndo={canUndo} canRedo={canRedo} selectedFocus={focus} onFocus={setFocus} onSeek={(t) => transport.current?.seek(t)}
-      onPlay={toggle} onEdit={onEdit} onUndo={onUndo} onRedo={onRedo} />
+      onBackground={chooseBackground} onPlay={toggle} onEdit={onEdit} onUndo={onUndo} onRedo={onRedo} />
     <OverlayControls project={project} time={scene.time} output={Math.min(time, total)} hasCamera={Boolean(source.webcam)}
       hasKeys={Boolean(source.keys)} onEdit={onEdit} onPick={(id) => { setCameraPick(false); setFocus(null); setAnnotationPick(id); surface.current?.focus(); }}
       onCameraPick={() => { setFocus(null); setAnnotationPick(null); setCameraPick(true); surface.current?.focus(); }}

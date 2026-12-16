@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as Pointer } from 'react';
+import { trimSourceAt, type TrimEdge } from '../../domain/videoTrim';
 import type { TimeMapper } from '../../domain/timeMapper';
 import {
   addCutFromOutputSelection, insertSpeedFromOutputSelection, removeSpeedRange, restoreCut, setTrimEnd, setTrimStart, SPEED_PRESETS,
@@ -24,6 +25,7 @@ export interface TimelineProps {
   readonly onFocus: (id: string | null) => void;
   readonly onSeek: (t: number) => void;
   readonly onPlay: () => void;
+  readonly onBackground: () => void;
   readonly onEdit: (next: ProjectModel) => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
@@ -76,6 +78,8 @@ export function TimelineEditor(p: TimelineProps) {
   const [zoom, setZoom] = useState(1);
   const [notice, setNotice] = useState('');
   const drag = useRef<Drag | undefined>(undefined);
+  const trimDrag = useRef<{ edge: TrimEdge; x: number; from: number; px: number; next?: number } | null>(null);
+  const [trimGhost, setTrimGhost] = useState<number>();
   const lane = useRef<HTMLDivElement>(null);
   const source = p.time.toSource(p.output);
   const [a, b] = [spanStart ?? p.output, spanEnd ?? p.output].map((t) => clamp(t, 0, total));
@@ -168,6 +172,32 @@ export function TimelineEditor(p: TimelineProps) {
     if (job?.moved && !cancelled) edit({ zoomSegments: job.next });
   }
 
+  function changeTrim(edge: TrimEdge, source: number): void {
+    const action = edge === 'start' ? setTrimStart : setTrimEnd;
+    edit({ cutRanges: action(p.project.cutRanges, source, p.project.duration) });
+  }
+  function startTrim(event: Pointer<HTMLButtonElement>, edge: TrimEdge): void {
+    if (event.button !== 0 || !lane.current || total <= 0) return;
+    event.preventDefault(); event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    trimDrag.current = { edge, x: event.clientX, from: edge === 'start' ? 0 : total,
+      px: lane.current.getBoundingClientRect().width / total };
+  }
+  function moveTrim(event: Pointer<HTMLButtonElement>): void {
+    const d = trimDrag.current;
+    if (!d || d.px < 1 || (d.next === undefined && Math.abs(event.clientX - d.x) < 2)) return;
+    const t = d.from + (event.clientX - d.x) / d.px;
+    const snap = snapTimelineTime(t, [p.output, ...clickMarks, ...p.time.cutBoundariesOutput()], d.px, event.altKey);
+    d.next = trimSourceAt(p.time, d.edge, snap);
+    setTrimGhost(clamp(snap, 0, total));
+  }
+  function finishTrim(commit: boolean): void {
+    const d = trimDrag.current;
+    trimDrag.current = null;
+    setTrimGhost(undefined);
+    if (commit && d?.next !== undefined) changeTrim(d.edge, d.next);
+  }
+
   function cut() {
     if (!hasSelection) { setNotice('先设区间起点和终点，再剪切。'); return; }
     edit({ cutRanges: addCutFromOutputSelection(p.project, interval.start, interval.end, id) });
@@ -233,6 +263,19 @@ export function TimelineEditor(p: TimelineProps) {
             p.onSeek(clamp((e.clientX - r.left) / r.width, 0, 1) * total);
           }}>
             <span className="timeline__name">屏幕</span>
+            {total > 0 && (['start','end'] as const).map((edge) => <button type="button" key={edge}
+              className="timeline__trim-handle" data-edge={edge} aria-label={edge === 'start' ? '拖动视频开头' : '拖动视频结尾'}
+              title={edge === 'start' ? '拖动视频开头；向左恢复' : '拖动视频结尾；向右恢复'}
+              onPointerDown={(event) => startTrim(event, edge)} onPointerMove={moveTrim}
+              onPointerUp={() => finishTrim(true)} onPointerCancel={() => finishTrim(false)}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                event.preventDefault(); event.stopPropagation();
+                const amount = (event.key === 'ArrowLeft' ? -1 : 1) / 30;
+                const next = trimSourceAt(p.time, edge, (edge === 'start' ? 0 : total) + amount);
+                if (next !== undefined) changeTrim(edge, next);
+              }}>{edge === 'start' ? '❯' : '❮'}</button>)}
+            {trimGhost !== undefined && <span className="timeline__trim-ghost" style={{ left: atPct(trimGhost) }} />}
             {hasSelection && <span className="timeline__span" style={itemStyle(interval.start, interval.end)} />}
             {clickMarks.map((t, i) => <span key={i} className="timeline__click" style={{ left: atPct(t) }} />)}
             {p.time.cuts().map((m, i) => <button key={i} type="button" className="timeline__cut" style={{ left: atPct(m.outputTime) }}
@@ -339,7 +382,17 @@ export function TimelineEditor(p: TimelineProps) {
           })}
         </div>
       </details>
-      <StyleControls style={p.project.style} change={(style) => edit({ style })} />
+      <StyleControls style={p.project.style} chooseBackground={p.onBackground} change={(style) => edit({ style })} />
+      <details className="timeline__inspector"><summary>屏幕裁剪</summary><div className="timeline__actions">
+        {(['top','bottom','left','right'] as const).map((side) => <label key={side}>
+          {{top:'上边',bottom:'下边',left:'左边',right:'右边'}[side]} (%)
+          <input type="number" min={0} max={45} step={1} defaultValue={p.project.crop[side] * 100}
+            key={p.project.crop[side]} onBlur={(event) => {
+            const value = event.currentTarget.valueAsNumber;
+            if (Number.isFinite(value)) edit({ crop: { ...p.project.crop, [side]: clamp(value, 0, 45) / 100 } });
+          }} />
+        </label>)}
+      </div></details>
       {notice && <p role="status" className="timeline__notice">{notice}</p>}
     </section>
   );

@@ -28,7 +28,7 @@ npm run dev
 | 画面 | WebGL 2 画面、光标、点击波纹、聚光灯、运镜模糊；支持按剪切和速度轨预览 | Windows 摄像头设备同步验证 |
 | 编辑 | 运镜段拖动/缩放、区间剪切与恢复、变速、波形、画幅与风格、撤销/重做 | 完善轨道直接拖拽与可访问性 |
 | 叠加 | 摄像头四种布局、按键可隐藏、文字/箭头/框/打码及预览定位 | 复杂长工程与真机验收 |
-| 预设 | 6 种内置样式、保存/改名/删除、JSON 导入导出、设置新录制默认；仅改变风格 | 用户图片素材不随 JSON 打包 |
+| 预设 | 6 种内置样式、保存/改名/删除、JSON 导入导出、设置新录制默认；仅改变风格 | 用户图片可以导入工程，但不随预设 JSON 打包 |
 | 导出 | MP4（H.264 + AAC）与 GIF；复用预览合成器，支持进度、取消、回退软件编码 | Windows 硬件编码及长工程实测 |
 
 ## 测试与构建
@@ -43,7 +43,7 @@ npm start
 
 录制的系统声音、麦克风、摄像头与按键记录默认关闭。请显式选用需要的设备，推荐在无敏感内容的测试桌面上录制。
 
-合成工程的 Electron 预览烟测默认关闭。构建后，在准备好 FFmpeg 的机器上设 `FOCUSCAST_PREVIEW_SMOKE=1` 再运行 `npm test -- src/main/project/preview.smoke.test.ts`。它校验打开工程、解码、拖动前后像素一致、跨剪切点、倍速、暂停与编辑。加设 `FOCUSCAST_SMOKE_EXPORT=1` 时，还会用 FFprobe 检查 MP4 和 GIF、核对编码前像素并验证取消清理。加设 `FOCUSCAST_SMOKE_OVERLAYS=1` 时，使用合成第二视频和合成快捷键检验四类叠加层。加设 `FOCUSCAST_SMOKE_PRESETS=1` 时检验样式应用、撤销与实际 JSON 文件往返。加设 `FOCUSCAST_SMOKE_CATALOG=1` 可从首页恢复合成的断录并重开最近工程。不采集桌面、鼠标、音频或摄像头。需要时用 `FOCUSCAST_SMOKE_FFMPEG` 指定 FFmpeg 路径，用 `FOCUSCAST_SMOKE_FFPROBE` 指定 FFprobe 路径。
+合成工程的 Electron 预览烟测默认关闭。构建后，在准备好 FFmpeg 的机器上设 `FOCUSCAST_PREVIEW_SMOKE=1` 再运行 `npm test -- src/main/project/preview.smoke.test.ts`。它校验打开工程、解码、拖动前后像素一致、跨剪切点、倍速、暂停与编辑。加设 `FOCUSCAST_SMOKE_EXPORT=1` 时，还会用 FFprobe 检查 MP4 和 GIF、核对编码前像素并验证取消清理。加设 `FOCUSCAST_SMOKE_OVERLAYS=1` 时，使用合成第二视频和合成快捷键检验四类叠加层。加设 `FOCUSCAST_SMOKE_PRESETS=1` 时检验样式应用、撤销与实际 JSON 文件往返。加设 `FOCUSCAST_SMOKE_CATALOG=1` 可从首页恢复合成的断录并重开最近工程。加设 `FOCUSCAST_SMOKE_ASSET=1` 则用合成 PNG 验证本地背景与预览/导出复用。不采集桌面、鼠标、音频或摄像头。需要时用 `FOCUSCAST_SMOKE_FFMPEG` 指定 FFmpeg 路径，用 `FOCUSCAST_SMOKE_FFPROBE` 指定 FFprobe 路径。
 
 `FOCUSCAST_SMOKE_OFFLINE=1` 在合成流程记录会话是否尝试发出外部请求。真机验收参见 [Windows 验收表](docs/windows-acceptance.md)。
 

@@ -82,6 +82,8 @@ function registerVersionHandler(transport: ReturnType<typeof createTransport>) {
       'avrec:clockPing': { parseArgs: noArgs, handle: notUsedHere },
       'avrec:post': { parseArgs: notUsedHere, handle: notUsedHere },
       // Project channels are covered by src/main/project/ipcHandlers.test.ts.
+      'project:chooseBackground': { parseArgs: notUsedHere, handle: notUsedHere },
+      'project:backgroundBytes': { parseArgs: notUsedHere, handle: notUsedHere },
       'project:preview': { parseArgs: notUsedHere, handle: notUsedHere },
       'recording:state': { parseArgs: noArgs, handle: notUsedHere },
       'recording:start': { parseArgs: notUsedHere, handle: notUsedHere },
