@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { BRAND } from '../shared/brand';
+import { BrandLockup } from './BrandLockup';
 import type { PrivacySettingsKind } from '../shared/avCapture';
 import type { CaptureCapabilities } from '../shared/capture';
 import type { ProjectOpenSuccess } from '../shared/project';
@@ -106,22 +108,6 @@ function capabilitiesView(state: CapabilitiesState): {
   return { tone: complete ? 'ok' : 'warn', label, detail };
 }
 
-/** Viewfinder brackets settling onto a focus point: the auto-zoom idea in one glyph. */
-function FocusMark() {
-  return (
-    <svg className="home__mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-      <g className="home__mark-frame">
-        <path d="M6 16V9a3 3 0 0 1 3-3h7" />
-        <path d="M32 6h7a3 3 0 0 1 3 3v7" />
-        <path d="M42 32v7a3 3 0 0 1-3 3h-7" />
-        <path d="M16 42H9a3 3 0 0 1-3-3v-7" />
-      </g>
-      <circle className="home__mark-halo" cx="24" cy="24" r="9" />
-      <circle className="home__mark-dot" cx="24" cy="24" r="4" />
-    </svg>
-  );
-}
-
 export function App() {
   const [opened, setOpened] = useState<ProjectOpenSuccess | null>(null);
   const [selected, setSelected] = useState<SourceSelection | null>(null);
@@ -139,37 +125,46 @@ export function App() {
 
   return (
     <main className="home">
-      <div className="home__backdrop" aria-hidden="true" />
-
-      <section className="home__hero" aria-labelledby="home-title">
-        <FocusMark />
-        <h1 id="home-title" className="home__title">
-          FocusCast
-        </h1>
-        <p className="home__tagline">正常录屏，自动生成镜头缩放、光标美化和画面包装。</p>
-      </section>
-
-      <SourcePicker onSelectionChange={setSelected} />
-      <RecordingControls selection={selected} captureReady={captureReady} onBusy={setRecording}
-        onFinished={(project, notices, devices) => { setRecording(false); setRecordNotices(notices); setPrivacy(devices); setOpened(project); }} />
-
-      {!recording && <RecentProjects onOpened={(project, notice) => { setRecordNotices(notice ? [notice] : []); setOpened(project); }} />}
-      <footer className="home__footer">
-        <div className="home__status" data-state={version.status} role="status">
-          <span className="home__status-dot" aria-hidden="true" />
-          <span className="tnum">{versionLabel(version)}</span>
+      <header className="bench-bar">
+        <BrandLockup />
+        <span className="bench-context">{BRAND.studioLabel}</span>
+        <div className="bench-actions">
+          <div className="home__status" data-state={version.status} role="status">
+            <span className="home__status-dot" aria-hidden="true" />
+            <span className="tnum">{versionLabel(version)}</span>
+          </div>
+          {!recording && <OpenProjectEntry onOpened={setOpened} />}
         </div>
-        <p
-          className="home__caps"
-          data-tone={capabilities.tone}
-          title={capabilities.detail}
-          role="status"
-        >
-          <span className="home__caps-dot" aria-hidden="true" />
-          <span>{capabilities.label}</span>
-        </p>
-        {!recording && <OpenProjectEntry onOpened={setOpened} />}
-      </footer>
+      </header>
+
+      <div className="home__body">
+        <section className="home__intro" aria-labelledby="home-title">
+          <div>
+            <h1 id="home-title">新建录制</h1>
+            <p>先选录制来源，再设定声音和画面。</p>
+          </div>
+          <span className="bench-label" data-live={recording}>{recording ? '录制进行中' : '本地录制'}</span>
+        </section>
+        <div className="home__desk">
+          <section className="home__module home__source" aria-labelledby="desk-source">
+            <div className="home__module-label"><span className="bench-label">01</span><h2 id="desk-source">画面来源</h2></div>
+            <SourcePicker onSelectionChange={setSelected} />
+          </section>
+          <section className="home__module home__settings" aria-labelledby="desk-record">
+            <div className="home__module-label"><span className="bench-label">02</span><h2 id="desk-record">录制设置</h2></div>
+            <RecordingControls selection={selected} captureReady={captureReady} onBusy={setRecording}
+              onFinished={(project, notices, devices) => { setRecording(false); setRecordNotices(notices); setPrivacy(devices); setOpened(project); }} />
+          </section>
+        </div>
+
+        {!recording && <RecentProjects onOpened={(project, notice) => { setRecordNotices(notice ? [notice] : []); setOpened(project); }} />}
+        <footer className="home__footer">
+          <p className="home__caps" data-tone={capabilities.tone} title={capabilities.detail} role="status">
+            <span className="home__caps-dot" aria-hidden="true" /><span>{capabilities.label}</span>
+          </p>
+          <p>素材只保存在本机</p>
+        </footer>
+      </div>
     </main>
   );
 }

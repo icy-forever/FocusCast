@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { BRAND } from '../../shared/brand';
+import { BrandLockup } from '../BrandLockup';
 import type { PrivacySettingsKind } from '../../shared/avCapture';
 import { PrivacyLinks } from '../record/RecordingControls';
 import { createHistory } from '../../domain/history';
@@ -112,14 +114,15 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
 
   return (
     <main className="project-preview">
-      <header className="project-preview__top">
-        <button type="button" onClick={() => void close()} disabled={closing}>返回首页</button>
-        <div>
-          <h1>{opened.dir.split(/[\\/]/).filter(Boolean).at(-1) ?? '工程预览'}</h1>
-          <p>FocusCast · 播放预览</p>
+      <header className="bench-bar project-preview__top">
+        <BrandLockup />
+        <div className="project-preview__identity">
+          <div className="bench-label">{BRAND.editorLabel}</div>
+          <h1 title={opened.dir.split(/[\\/]/).filter(Boolean).at(-1)}>{opened.dir.split(/[\\/]/).filter(Boolean).at(-1) ?? '工程预览'}</h1>
         </div>
+        <button type="button" onClick={() => void close()} disabled={closing}>返回首页</button>
       </header>
-      {(closeError || saveError) && <p role="alert" className="project-preview__notice">{closeError || saveError}</p>}
+      {(closeError || saveError) && <p role="alert" className="project-preview__notice project-preview__status">{closeError || saveError}</p>}
       <PrivacyLinks devices={privacy} />
       {notices?.map((notice, i) => <p key={i} role="status" className="project-preview__notice">{notice}</p>)}
       {load.type === 'loading' && <p role="status" className="project-preview__notice">正在准备视频和镜头轨迹…</p>}
@@ -317,6 +320,10 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
         }
       }}
       tabIndex={0} aria-label="播放预览">
+      <div className="project-preview__monitor-bar">
+        <span><i className="project-preview__monitor-dot" data-playing={playing} aria-hidden="true" />{playing ? '播放中' : '预览'}</span>
+        <span>{project.style.aspect === 'original' ? '原始画幅' : project.style.aspect}</span>
+      </div>
       <div className="project-preview__stage">
         <canvas ref={canvas} aria-label="合成预览画面" data-pick={Boolean(activeShot || picked || cameraPick)}
           onPointerDown={(event) => {
@@ -340,7 +347,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
           onPointerCancel={() => setFocusDraft(undefined)}
           onPointerUp={(event) => { if (event.button === 0) pickFocus(event); }} />
         {ctx && box && <svg className="project-preview__focus" viewBox={`0 0 ${ctx.layout.canvas.width} ${ctx.layout.canvas.height}`} aria-hidden="true">
-          <rect {...box} fill="none" stroke="#c4a9ff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+          <rect {...box} fill="none" stroke="var(--focus)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
         </svg>}
         <video className="project-preview__decoder" aria-hidden="true" preload="auto" crossOrigin="anonymous" src={source.screen} muted playsInline ref={screen} />
         {source.webcam && <video className="project-preview__decoder" aria-hidden="true" preload="auto" crossOrigin="anonymous" src={source.webcam} muted playsInline ref={secondary} />}
@@ -355,7 +362,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       {total === 0 && <p role="status" className="project-preview__notice">所有素材均被剪切，暂无可播放的画面。</p>}
       {error && <p role="alert" className="project-preview__notice">{error}</p>}
       <div className="project-preview__transport">
-        <button type="button" disabled={disabled} onClick={toggle}>{playing ? '暂停' : '播放'}</button>
+        <button type="button" className="project-preview__play" disabled={disabled} onClick={toggle}>{playing ? '暂停' : '播放'}</button>
         <label className="project-preview__seek">
           <span className="project-preview__sr">播放位置</span>
           <input type="range" min={0} max={total} step="any" value={Math.min(time, total)}
@@ -371,12 +378,15 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       systemWaveform={source.systemWaveform} micWaveform={source.micWaveform}
       canUndo={canUndo} canRedo={canRedo} selectedFocus={focus} onFocus={(id) => { setFocusDraft(undefined); setFocus(id); if (id) canvas.current?.focus(); }} onSeek={(t) => transport.current?.seek(t)}
       onBackground={chooseBackground} onPlay={toggle} onEdit={onEdit} onUndo={onUndo} onRedo={onRedo} />
-    <OverlayControls project={project} time={scene.time} output={Math.min(time, total)} hasCamera={Boolean(source.webcam)}
+    <aside className="project-preview__inspector" aria-label="工程设置">
+      <div className="project-preview__inspector-heading"><strong>工程设置</strong><span className="bench-label">OUTPUT</span></div>
+      <ExportPanel projectId={projectId} duration={total} beforeStart={beforeExport} />
+      <PresetPanel project={project} onEdit={onEdit} />
+      <OverlayControls project={project} time={scene.time} output={Math.min(time, total)} hasCamera={Boolean(source.webcam)}
       hasKeys={Boolean(source.keys)} onEdit={onEdit} onPick={(id) => { setCameraPick(false); setFocus(null); setAnnotationPick(id); surface.current?.focus(); }}
       onCameraPick={() => { setFocus(null); setAnnotationPick(null); setCameraPick(true); surface.current?.focus(); }}
       onSeek={(t) => transport.current?.seek(t)} />
-    <PresetPanel project={project} onEdit={onEdit} />
-    <ExportPanel projectId={projectId} duration={total} beforeStart={beforeExport} />
+    </aside>
     </div>
   );
 }

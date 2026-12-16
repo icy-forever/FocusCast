@@ -49,6 +49,8 @@ npm start
 
 默认测试不会运行真实键鼠操作探针。调试采集模块时，请使用无敏感内容的测试环境。输入事件日志 `events.jsonl` 可能包含按键和鼠标操作，提交问题时请先检查日志、录屏、音频和摄像头素材。
 
+[工作台视觉与复测说明](docs/workbench-ui.md)记录了浅色文档、深色编辑器和紧凑窗口的验收方法。
+
 ## 开发文档
 
 Kiro 的原始规格保存在 [`.kiro/specs/focusee-screen-recorder/`](.kiro/specs/focusee-screen-recorder/) 下。目录沿用早期名称，应用名为 FocusCast。

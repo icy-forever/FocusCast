@@ -1,0 +1,47 @@
+/* Shared workbench chrome, not part of the video compositor or exported frame. */
+.bench-bar {
+  min-height: 62px; display: flex; align-items: center; gap: 18px;
+  padding: 10px clamp(14px, 3.4vw, 42px);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1); box-shadow: var(--shadow-inset);
+}
+.brand-lockup { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+.brand-lockup__mark {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px;
+  color: var(--accent); background: var(--mat); border: 1px solid var(--line-strong); border-radius: 7px;
+}
+.brand-lockup__mark svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.brand-lockup__axis { opacity: .55; }
+.brand-lockup__dot { fill: currentColor; stroke: none; }
+.brand-lockup__name { color: var(--fg-0); font-size: 15px; font-weight: 690; letter-spacing: -.025em; }
+.bench-context {
+  display: inline-flex; flex: none; align-items: center;
+  padding-left: 15px; border-left: 1px solid var(--line-strong); color: var(--fg-1); font-size: 12px;
+}
+.bench-actions { margin-left: auto; display: flex; align-items: center; gap: 9px; }
+.bench-label {
+  font: 10px/1.4 var(--font-mono); font-weight: 620; letter-spacing: .11em;
+  text-transform: uppercase; color: var(--fg-2);
+}
+.bench-label[data-live='true'] { color: var(--rec); }
+.bench-control, .home__footer button, .recent-projects button:not(.recent-projects__card) {
+  color: var(--fg-0); background: var(--bg-2); border: 1px solid var(--line-strong);
+  padding: 7px 10px; border-radius: var(--r-sm); cursor: pointer; white-space: nowrap;
+}
+.bench-control:hover, .home__footer button:hover { background: var(--bg-3); }
+.bench-control--primary {
+  color: var(--on-accent); background: var(--accent); border-color: var(--accent);
+  font-weight: 660;
+}
+.bench-control--primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.bench-shortcuts { display: flex; flex-wrap: wrap; gap: 7px 12px; align-items: center; color: var(--fg-1); font-size: 11px; }
+.bench-shortcuts kbd {
+  display: inline-block; padding: 1px 4px; margin-right: 3px;
+  border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px;
+  background: var(--bg-2); color: var(--fg-0); white-space: nowrap; font-size: 10px;
+}
+@media (max-width: 680px) {
+  .bench-bar { gap: 9px; }
+  .bench-context { display: none; }
+  .bench-actions { gap: 4px; }
+}

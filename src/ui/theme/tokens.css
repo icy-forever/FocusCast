@@ -6,25 +6,31 @@
   color-scheme: dark;
 
   /* Surfaces */
-  --bg-0: #0B0B0F; /* app background (also the BrowserWindow backgroundColor) */
-  --bg-1: #121218; /* panels */
-  --bg-2: #1A1A22; /* raised surfaces, inputs */
-  --bg-3: #23232D; /* hover */
-  --line: rgba(255, 255, 255, 0.06);
-  --line-strong: rgba(255, 255, 255, 0.12);
+  --bg-0: #101315; /* app background, mirrored by BRAND.windowBackground */
+  --bg-1: #171b1d;
+  --bg-2: #22272a;
+  --bg-3: #2e3538;
+  --mat: #0a0c0d;
+  --line: #30373a;
+  --line-strong: #525d60;
 
   /* Text */
-  --fg-0: #F4F4F6;
-  --fg-1: #A1A1AA;
-  --fg-2: #6B6B76;
+  --fg-0: #f2f4f2;
+  --fg-1: #b1bcba;
+  --fg-2: #9aa7a5;
 
   /* Accent and status */
-  --accent: #7C5CFF;
-  --accent-hover: #8F73FF;
-  --accent-soft: rgba(124, 92, 255, 0.16);
-  --rec: #FF453A;
-  --ok: #30D158;
-  --warn: #FFD60A;
+  --accent: #abe0b1;
+  --accent-hover: #c2eac5;
+  --on-accent: #15241b;
+  --accent-soft: #223f34;
+  --accent-track: #376054;
+  --rec: #f48e7e;
+  --ok: #9ed5ae;
+  --warn: #f0c789;
+  --warn-line: #5e513b;
+  --warn-soft: #2a251e;
+  --focus: #cbefbd;
 
   /* Radii */
   --r-sm: 6px;
@@ -58,7 +64,8 @@
   --dur-slow: 320ms;
 
   /* Elevation */
-  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--line);
+  --shadow-pop: 0 6px 18px rgba(0, 0, 0, 0.32), 0 0 0 1px var(--line);
+  --shadow-inset: inset 0 1px rgba(255, 255, 255, .045);
 }
 
 @media (prefers-reduced-motion: reduce) {

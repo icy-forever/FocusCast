@@ -2,10 +2,10 @@
   width: min(100%, 960px);
   margin: 12px auto 0;
   padding: 12px 16px;
-  color: #eeeef1;
-  background: #191920;
-  border: 1px solid #33333e;
-  border-radius: 12px;
+  color: var(--fg-0);
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
 }
 .recording-controls--overlay { margin: 0; min-height: 100dvh; padding: 22px 12px; }
 .recording-controls__settings, .recording-controls__bar {
@@ -13,13 +13,15 @@
 }
 .recording-controls__bar { justify-content: center; }
 .recording-controls__settings { justify-content: space-between; }
-.recording-controls p { color: #edcc9a; font-size: 0.85rem; margin: 8px 0 0; }
+.recording-controls p { color: var(--warn); font-size: 0.85rem; margin: 8px 0 0; }
 .recording-controls button, .recording-controls select {
-  background: #272731; border: 1px solid #494953; color: inherit; border-radius: 7px; padding: 7px 9px;
+  background: var(--bg-2); border: 1px solid var(--line-strong); color: inherit; border-radius: var(--r-sm); padding: 7px 9px;
 }
 .recording-controls button:enabled { cursor: pointer; }
 .recording-controls button:disabled { opacity: 0.5; }
-.recording-controls .recording-controls__primary { background: #7d4ee6; border-color: #a485e9; color: white; }
+.recording-controls .recording-controls__primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 670; }
+.recording-controls .recording-controls__primary:hover:enabled { background: var(--accent-hover); }
+.recording-controls--overlay .recording-controls__primary { background: var(--rec); border-color: var(--rec); }
 .recording-controls__clock { font-variant-numeric: tabular-nums; font-size: 1.25rem; }
 .recording-controls__avPreview { display:flex; align-items:center; gap:12px; padding-top:8px; }
 .recording-controls__avPreview video { width:160px; aspect-ratio:16/9; object-fit:cover; }
