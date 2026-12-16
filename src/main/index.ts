@@ -13,6 +13,7 @@ import { runAvProbe } from './capture/avProbe';
 import { createRegionPicker } from './capture/regionPicker';
 import { listSources } from './capture/sources';
 import { createInvokeHandlers } from './ipc/handlers';
+import { createExportService } from './export/service';
 import { createProjectDialogs } from './project/dialogs';
 import { createPreviewMediaHandler } from './project/previewMedia';
 import { flushProjectsBeforeQuit } from './project/flushOnQuit';
@@ -127,7 +128,14 @@ void app.whenReady().then(() => {
   const toolbar = process.platform === 'win32' ? installRecordingOverlay({
     entry: entryUrl, webPreferences: secureWebPreferences(PRELOAD_PATH), controls: recording,
   }) : undefined;
+  const exporter = createExportService({
+    entryUrl, webPrefs: () => secureWebPreferences(PRELOAD_PATH),
+    project: projectStore.snapshot,
+    resolveMedia: (id, key) => projectStore.resolveMedia(id, key),
+    ffmpegPath: async () => (await getCaptureCapabilities()).ffmpegPath,
+  });
   flushProjectsBeforeQuit(app, { async flushAll() {
+    await exporter.shutdown();
     shortcuts.dispose();
     await recording.shutdown();
     toolbar?.dispose();
@@ -142,7 +150,8 @@ void app.whenReady().then(() => {
       projectStore,
       projectDialogs,
       av: { avCapture, openExternal: (uri) => shell.openExternal(uri) },
-      recording, shortcuts,
+      recording, shortcuts, exporter,
+      canControlExport: (event) => mainSenders.has(event.sender.id),
       canControlRecording: (event, action) => mainSenders.has(event.sender.id) ||
         (action !== 'start' && toolbar?.owns(event.sender.id) === true),
     }),

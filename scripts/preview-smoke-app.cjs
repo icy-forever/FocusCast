@@ -1,15 +1,36 @@
 // Runs only via preview.smoke.test.ts against a temporary, synthesized project. No desktop input.
-const { app, BrowserWindow, desktopCapturer, dialog } = require('electron');
+const { app, BrowserWindow, desktopCapturer, dialog, ipcMain } = require('electron');
 const path = require('node:path');
-const { readFile } = require('node:fs/promises');
+const { readFile, readdir } = require('node:fs/promises');
 const assert = require('node:assert/strict');
 const root = process.cwd();
 const fixture = process.env.FOCUSCAST_PREVIEW_FIXTURE;
 if (!fixture) throw new Error('This harness requires a synthetic fixture directory');
 app.setPath('userData', path.join(fixture, 'userdata'));
 dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fixture] });
+let saves = 0;
+dialog.showSaveDialog = async (_win, options) => ({ canceled: false,
+  filePath: path.join(fixture, ++saves === 3 ? 'Cancelled.mp4' : options.defaultPath) });
+const comparisonFrames = [0, 4, 10];
+const exportHashes = new Map();
+if (process.env.FOCUSCAST_SMOKE_EXPORT === '1') {
+  const nativeHandle = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (channel, handler) => nativeHandle(channel, channel === 'export:workerFrame'
+    ? (event, index, bytes) => {
+      if (comparisonFrames.includes(index) && !exportHashes.has(index)) {
+        let hash = 2166136261;
+        for (const v of bytes) hash = Math.imul(hash ^ v, 16777619);
+        exportHashes.set(index, hash);
+      }
+      return handler(event, index, bytes);
+    } : handler);
+}
+if (process.env.FOCUSCAST_SMOKE_EXPORT === '1') app.getAppPath = () => fixture;
 desktopCapturer.getSources = async () => [];
+let firstWindow = true;
 app.on('browser-window-created', async (_event, window) => {
+  if (!firstWindow) return;
+  firstWindow = false;
   const errors = [];
   const wc = window.webContents;
   wc.on('console-message', (details) => {
@@ -31,7 +52,7 @@ app.on('browser-window-created', async (_event, window) => {
       const pixels=new Uint8Array(c.width*c.height*4);
       gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
       let hash=2166136261;
-      for (const n of pixels) hash=Math.imul(hash^n,16777619);
+      for (let y=c.height-1;y>=0;y--) for (let x=0;x<c.width*4;x++) hash=Math.imul(hash^pixels[y*c.width*4+x],16777619);
       return hash;
     })()`);
     const seek = async (outputTime, sourceTime) => {
@@ -41,7 +62,7 @@ app.on('browser-window-created', async (_event, window) => {
         input.dispatchEvent(new Event('input',{bubbles:true}));
         input.dispatchEvent(new Event('change',{bubbles:true}));
       })()`);
-      await probe(`document.querySelector("video")?.readyState >= 2 && !document.querySelector("video").seeking && Math.abs(document.querySelector("video").currentTime-${sourceTime}) < .035`);
+      await probe(`document.querySelector("video")?.readyState >= 2 && !document.querySelector("video").seeking && Math.abs(document.querySelector("video").currentTime-${sourceTime}) < .035 && Math.abs(Number(document.querySelector('canvas')?.dataset.sourceTime)-${sourceTime}) < .002`);
       await new Promise(r=>setTimeout(r, 100));
     };
     try {
@@ -82,6 +103,58 @@ app.on('browser-window-created', async (_event, window) => {
       await probe("document.querySelector('canvas').height > document.querySelector('canvas').width");
       await button('撤销');
       await probe("document.querySelector('canvas').width > document.querySelector('canvas').height");
+      if (process.env.FOCUSCAST_SMOKE_EXPORT === '1') {
+        // Test exact composition times inside the decoded video frames, not the decoder's
+        // ambiguous boundary between two neighboring H.264 PTS values.
+        const trim = 1.013;
+        await seek(trim, trim);
+        await button('修剪开头');
+        await probe("!!document.querySelector('.timeline__cut')");
+        await seek(.45, trim + .45);
+        await button('修剪结尾');
+        await probe("Math.abs(Number(document.querySelector('.project-preview__seek input').max) - .45) < .015");
+        const previewHashes = new Map();
+        for (const frame of [...comparisonFrames].reverse()) {
+          await seek(frame / 30, trim + frame / 30);
+          previewHashes.set(frame, await digest());
+        }
+        await evalIn("document.querySelector('.export-panel').open = true");
+        await evalIn(`(() => {
+          const select = document.querySelector('.export-panel select');
+          if (select.value !== 'mp4') throw Error('Unexpected default export format');
+        })()`);
+        await button('保存导出…');
+        await probe("document.querySelector('.export-panel').innerText.includes('已导出 FocusCast.mp4')", 24000);
+        for (const frame of comparisonFrames) assert.equal(exportHashes.get(frame), previewHashes.get(frame),
+          `frame ${frame}: same source time and resolution should match pixel-for-pixel before encoding`);
+        await evalIn(`(() => {
+          const select = document.querySelector('.export-panel select');
+          Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,'gif');
+          select.dispatchEvent(new Event('change',{bubbles:true}));
+        })()`);
+        await evalIn(`(() => {
+          const width = document.querySelector('.export-panel input[type="number"]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(width,'320');
+          width.dispatchEvent(new Event('input',{bubbles:true}));
+        })()`);
+        await button('保存导出…');
+        await probe("document.querySelector('.export-panel').innerText.includes('已导出 FocusCast.gif')", 24000);
+        await evalIn(`(() => {
+          const settings = document.querySelector('.export-panel select');
+          Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(settings,'mp4');
+          settings.dispatchEvent(new Event('change',{bubbles:true}));
+        })()`);
+        await button('保存导出…');
+        await probe("Array.from(document.querySelectorAll('.export-panel button')).some(b=>b.textContent==='取消导出')");
+        await button('取消导出');
+        await probe("document.querySelector('.export-panel').innerText.includes('已取消导出')");
+        const deadline = Date.now() + 2000;
+        while ((await readdir(fixture)).some((x) => x.startsWith('.focuscast-export-'))) {
+          if (Date.now() >= deadline) throw Error('Cancelled export left temporary files behind');
+          await new Promise((resolve) => setTimeout(resolve, 30));
+        }
+        console.log('EXPORT_E2E_PASS');
+      }
       await button('返回首页');
       await probe(`!document.querySelector('video') && !!document.querySelector('.home')`);
       const saved = JSON.parse(await readFile(path.join(fixture, 'project.json'), 'utf8'));

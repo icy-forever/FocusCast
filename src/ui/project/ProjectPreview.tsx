@@ -3,6 +3,7 @@ import { createHistory } from '../../domain/history';
 import { canvasToSource, clampViewport, sourceToCanvas, visibleSourceRect } from '../../domain/layout';
 import { parseProject, type ProjectModel } from '../../domain/model';
 import { TimelineEditor } from './TimelineEditor';
+import { ExportPanel } from './ExportPanel';
 import { createScreenTiming } from '../../domain/screenTiming';
 import type { ProjectOpenSuccess } from '../../shared/project';
 import type { ProjectPreviewSource } from '../../shared/preview';
@@ -74,10 +75,19 @@ export function ProjectPreview({ opened, onHome, notices }: Props) {
     return () => { active = false; };
   }, [opened]);
 
+  const beforeExport = async (): Promise<boolean> => {
+    await pendingSave.current;
+    return !unsaved.current;
+  };
+
   const close = async () => {
     setClosing(true);
     setCloseError('');
     try {
+      const exportState = await window.api.invoke('export:status');
+      if (['preparing', 'rendering', 'encoding'].includes(exportState.phase)) {
+        setCloseError('还有导出在运行，等完成或取消后再关闭工程。'); return;
+      }
       await pendingSave.current;
       if (unsaved.current) {
         const retry = await window.api.invoke('project:update', opened.projectId, history.current.read());
@@ -108,7 +118,7 @@ export function ProjectPreview({ opened, onHome, notices }: Props) {
       {load.type === 'error' && <p role="alert" className="project-preview__notice">{load.message}</p>}
       {load.type === 'ready' && scene && <PreviewSurface project={project} source={load.source} scene={scene}
         canUndo={history.current.canUndo} canRedo={history.current.canRedo} onEdit={edit}
-        onUndo={() => step('undo')} onRedo={() => step('redo')} />}
+        onUndo={() => step('undo')} onRedo={() => step('redo')} projectId={opened.projectId} beforeExport={beforeExport} />}
     </main>
   );
 }
@@ -116,6 +126,8 @@ export function ProjectPreview({ opened, onHome, notices }: Props) {
 interface SurfaceProps {
   readonly project: ProjectModel;
   readonly onEdit: (next: ProjectModel) => void;
+  readonly projectId: string;
+  readonly beforeExport: () => Promise<boolean>;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
   readonly canUndo: boolean;
@@ -124,13 +136,14 @@ interface SurfaceProps {
   readonly scene: ProjectScene;
 }
 
-function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUndo, onRedo }: SurfaceProps) {
+function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUndo, onRedo, projectId, beforeExport }: SurfaceProps) {
   const screen = useRef<HTMLVideoElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const transport = useRef<PreviewTransport | null>(null);
   const [time, setTime] = useState(0);
   const playhead = useRef(0);
+  const priorTime = useRef(scene.time);
   const [focus, setFocus] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [quality, setQuality] = useState(1080);
@@ -150,10 +163,17 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
         { url: source.audioMic, volume: mix.micVolume, muted: mix.micMuted },
       ].flatMap(({ url, ...settings }) => url ? [{ url, ...settings }] : []),
       project.style.clickEffect.sound, scene.pointer.clickedBetween);
+      const anchor = priorTime.current.toSource(playhead.current);
+      const initialOutput = scene.time.toOutput(anchor) ?? scene.time.pieces().find((p) => p.sourceStart >= anchor)?.outputStart ?? scene.time.totalOutput();
+      priorTime.current = scene.time;
+      setPlaying(false);
       const playback = createPreviewTransport({
         video, audio: mixEngine.tracks, sound: mixEngine.scheduler, time: scene.time,
-        timing: createScreenTiming(source.screenTiming), initialOutput: playhead.current,
-        draw: (t, q) => compositor.render(video, scene.frameAt(t, q, 'export')),
+        timing: createScreenTiming(source.screenTiming), initialOutput,
+        draw: (t, q) => {
+          compositor.render(video, scene.frameAt(t, q, 'export'));
+          target.dataset['sourceTime'] = String(t);
+        },
         onTime: (t) => { playhead.current = t; setTime(t); }, onPlayback: setPlaying, onError: setError, onQuality: setQuality,
       });
       transport.current = playback;
@@ -242,6 +262,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       systemWaveform={source.systemWaveform} micWaveform={source.micWaveform}
       canUndo={canUndo} canRedo={canRedo} selectedFocus={focus} onFocus={setFocus} onSeek={(t) => transport.current?.seek(t)}
       onPlay={toggle} onEdit={onEdit} onUndo={onUndo} onRedo={onRedo} />
+    <ExportPanel projectId={projectId} duration={total} beforeStart={beforeExport} />
     </div>
   );
 }

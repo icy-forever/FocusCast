@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { parseRegionPickerHash } from '../shared/regionPickerRoute';
 import { isRecorderHash } from '../shared/avCapture';
+import { EXPORT_WORKER_HASH } from '../shared/export';
 import './theme/tokens.css';
 import './theme/base.css';
 import { App } from './App';
@@ -26,7 +27,9 @@ if (regionPicker) {
   document.title = '选择录制区域';
 }
 
-if (isRecorderHash(window.location.hash)) {
+if (window.location.hash === EXPORT_WORKER_HASH) {
+  void import('./project/renderExport').then(({ renderExport }) => renderExport());
+} else if (isRecorderHash(window.location.hash)) {
   // The hidden window gets activation from a recording explicitly requested in main.
   window.addEventListener('focuscast:prepare-recorder', () => {
     void import('./recorder/runRecorder').then(({ runRecorder }) => runRecorder());

@@ -18,6 +18,7 @@ import type { CaptureCapabilities, PickRegionRequest, Rect, SourceInfo } from '.
 import type { ProjectModel } from '../domain/model';
 import type { MediaKey, PendingMediaResult, ProjectOpenResult, ProjectSaveResult } from './project';
 import type { ProjectPreviewResult } from './preview';
+import type { ExportOptions, ExportPayload, ExportStatus } from './export';
 import type { RecordingCommand, RecordingRequest, RecordingShortcuts, RecordingStatus, ShortcutSettings } from './recording';
 
 // ---------------------------------------------------------------------------------------------
@@ -77,6 +78,13 @@ export interface InvokeContract {
   /** Opens the Windows microphone or camera privacy page (Requirement 27.5). */
   'av:openPrivacySettings': { args: [kind: PrivacySettingsKind]; result: void };
   /** Hidden recorder window only: long-polls the next command from the main process. */
+  'export:start': { args: [projectId: string, options: ExportOptions]; result: ExportStatus };
+  'export:status': { args: []; result: ExportStatus };
+  'export:cancel': { args: []; result: ExportStatus };
+  'export:openResult': { args: [folder: boolean]; result: void };
+  'export:workerInit': { args: []; result: ExportPayload };
+  'export:workerFrame': { args: [index: number, frame: Uint8Array]; result: void };
+  'export:workerDone': { args: [ok: boolean]; result: void };
   'avrec:nextCommand': { args: []; result: AvRecorderCommand };
   /** Hidden recorder window only: main hr clock in ms, for the clock offset handshake. */
   'avrec:clockPing': { args: []; result: number };
@@ -112,6 +120,13 @@ export const INVOKE_CHANNELS = Object.freeze({
   'project:finishOpen': true,
   'project:cancelOpen': true,
   'av:openPrivacySettings': true,
+  'export:start': true,
+  'export:status': true,
+  'export:cancel': true,
+  'export:openResult': true,
+  'export:workerInit': true,
+  'export:workerFrame': true,
+  'export:workerDone': true,
   'avrec:nextCommand': true,
   'avrec:clockPing': true,
   'avrec:post': true,
