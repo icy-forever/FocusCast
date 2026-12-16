@@ -1,4 +1,5 @@
 import type { ProjectModel } from '../domain/model';
+import type { BackgroundImage } from './backgroundAssets';
 import type { ProjectPreviewSource } from './preview';
 
 export type ExportOptions =
@@ -9,6 +10,7 @@ export type ExportOptions =
 export const EXPORT_WORKER_HASH = '#/export-worker';
 
 export interface ExportPayload {
+  readonly backgroundImage?: BackgroundImage;
   readonly snapshot: ProjectModel;
   readonly source: ProjectPreviewSource;
   readonly shortEdge: number;

@@ -14,7 +14,7 @@ function Flag({ label, value, set }: { readonly label: string; readonly value: b
   return <label><input type="checkbox" checked={value} onChange={(e) => set(e.currentTarget.checked)} />{label}</label>;
 }
 
-export function StyleControls({ style, change }: { readonly style: Style; readonly change: (next: Style) => void }) {
+export function StyleControls({ style, change, chooseBackground }: { readonly style: Style; readonly change: (next: Style) => void; readonly chooseBackground: () => void }) {
   const update = (patch: Partial<Style>) => change({ ...style, ...patch });
   const frame = (patch: Partial<Style['frame']>) => update({ frame: { ...style.frame, ...patch } });
   const shadow = (patch: Partial<Style['frame']['shadow']>) => frame({ shadow: { ...style.frame.shadow, ...patch } });
@@ -35,6 +35,7 @@ export function StyleControls({ style, change }: { readonly style: Style; readon
         <option value="solid">纯色</option><option value="gradient">渐变</option><option value="wallpaper">壁纸</option>
         {bg.type === 'image' && <option value="image">已保存的图片背景</option>}
       </select></label>
+      <button type="button" onClick={chooseBackground}>选择背景图片…</button>
       {bg.type === 'solid' && <label>背景颜色 <input type="color" value={bg.color.slice(0, 7)}
         onChange={(e) => update({ background: { type: 'solid', color: e.currentTarget.value } })} /></label>}
       {bg.type === 'wallpaper' && <label>内置壁纸 <select value={bg.id} onChange={(e) => update({ background: { ...bg, id: e.currentTarget.value } })}>

@@ -9,7 +9,8 @@ if (!fixture) throw new Error('This harness requires a synthetic fixture directo
 app.setPath('userData', path.join(fixture, 'userdata'));
 if (process.env.FOCUSCAST_SMOKE_CATALOG === '1') app.setPath('videos', path.join(fixture, 'videos'));
 dialog.showOpenDialog = async (_win, options) => ({ canceled: false, filePaths: [
-  options?.properties?.includes('openFile') ? path.join(fixture, 'FocusCast-preset.json') : fixture,
+  options?.title === '选择背景图片' ? path.join(fixture, 'synthetic-background.png') :
+    options?.properties?.includes('openFile') ? path.join(fixture, 'FocusCast-preset.json') : fixture,
 ] });
 let saves = 0;
 dialog.showSaveDialog = async (_win, options) => ({ canceled: false,
@@ -213,6 +214,27 @@ app.on('browser-window-created', async (_event, window) => {
         await seek(1.57, 1.57);
         assert.equal(await digest(), keys, 'undo restores the exact shortcut and composed pixels');
         console.log('OVERLAYS_E2E_PASS');
+      }
+      if (process.env.FOCUSCAST_SMOKE_ASSET === '1') {
+        const trimEdge = `document.querySelector('[aria-label="拖动视频开头"]')`;
+        await evalIn(`${trimEdge}.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
+        await probe("document.querySelectorAll('.timeline__cut').length === 2");
+        await button('撤销');
+        await probe("document.querySelectorAll('.timeline__cut').length === 1");
+        await evalIn("Array.from(document.querySelectorAll('details')).find(d=>d.textContent.includes('画面风格与镜头细节')).open=true");
+        await seek(1.02, 1.02);
+        const plain = await digest();
+        await button('选择背景图片…');
+        await probe("document.querySelector('canvas').dataset.backgroundReady === 'true'");
+        await seek(1.02, 1.02);
+        assert.notEqual(await digest(), plain, 'local image must change composed pixels');
+        await button('撤销');
+        await probe("document.querySelector('canvas').dataset.backgroundReady === 'false'");
+        await seek(1.02, 1.02);
+        assert.equal(await digest(), plain, 'undo restores the same prior background');
+        await button('重做');
+        await probe("document.querySelector('canvas').dataset.backgroundReady === 'true'");
+        console.log('ASSET_E2E_PASS');
       }
       if (process.env.FOCUSCAST_SMOKE_EXPORT === '1') {
         // Test exact composition times inside the decoded video frames, not the decoder's

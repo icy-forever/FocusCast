@@ -20,6 +20,7 @@ import type { MediaKey, PendingMediaResult, ProjectOpenResult, ProjectSaveResult
 import type { ProjectPreviewResult } from './preview';
 import type { PresetAction } from '../domain/presets';
 import type { PresetResult } from './presets';
+import type { BackgroundImage, BackgroundSelection } from './backgroundAssets';
 import type { ProjectHomeState, RecoverResult } from './projectHome';
 import type { ExportOptions, ExportPayload, ExportStatus } from './export';
 import type { RecordingCommand, RecordingRequest, RecordingShortcuts, RecordingStatus, ShortcutSettings } from './recording';
@@ -50,6 +51,8 @@ export interface InvokeContract {
    * (Requirement 5.2). Invalid data is refused with field paths and nothing is written.
    */
   'project:preview': { args: [projectId: string]; result: ProjectPreviewResult };
+  'project:chooseBackground': { args: [projectId: string]; result: BackgroundSelection };
+  'project:backgroundBytes': { args: [projectId: string, ref: string]; result: BackgroundImage | null };
   'home:projects': { args: []; result: ProjectHomeState };
   'home:open': { args: [cardId: string]; result: ProjectOpenResult };
   'home:thumb': { args: [cardId: string]; result: string | null };
@@ -117,6 +120,8 @@ export const INVOKE_CHANNELS = Object.freeze({
   'capture:regionPicked': true,
   'capture:regionCancelled': true,
   'project:preview': true,
+  'project:chooseBackground': true,
+  'project:backgroundBytes': true,
   'home:projects': true,
   'home:open': true,
   'home:thumb': true,

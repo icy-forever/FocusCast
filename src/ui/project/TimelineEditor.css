@@ -26,6 +26,10 @@
   position:absolute; top:0; white-space:nowrap; padding:2px 0 0 3px; height:100%;
   border-left:1px solid #434351; font-size:.66rem; color:#c0bfca; pointer-events:none;
 }
+.timeline__trim-handle { position: absolute; z-index: 4; inset-block: 3px; min-height: 0 !important; padding: 0 3px !important; touch-action: none; cursor: ew-resize; }
+.timeline__trim-handle[data-edge="start"] { left: 0; }
+.timeline__trim-handle[data-edge="end"] { right: 0; }
+.timeline__trim-ghost { position: absolute; z-index: 4; background: #f6bb68; width: 2px; inset-block: 0; pointer-events: none; }
 .timeline__video { cursor:crosshair; }
 .timeline__span {
   position:absolute; inset-block:3px; border-radius:3px; background:#4b79ba8c; pointer-events:none;

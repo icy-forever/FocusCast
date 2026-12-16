@@ -1,3 +1,4 @@
+import { decodeBackground } from './backgroundAsset';
 import { createScreenTiming } from '../../domain/screenTiming';
 import { createCompositor } from '../../render';
 import { buildProjectScene } from '../../render/projectScene';
@@ -38,8 +39,9 @@ export async function renderExport(): Promise<void> {
   document.body.append(media);
   let compositor: ReturnType<typeof createCompositor> | undefined;
   let webcam: HTMLVideoElement | undefined;
+  let backgroundBitmap: ImageBitmap | undefined;
   try {
-    const { snapshot, source, shortEdge, fps, width, height, frames } = await window.api.invoke('export:workerInit');
+    const { snapshot, source, shortEdge, fps, width, height, frames, backgroundImage } = await window.api.invoke('export:workerInit');
     const scene = buildProjectScene(snapshot, source.events, source.keys);
     const timing = createScreenTiming(source.screenTiming);
     const metadata = waitFor(media, 'loadedmetadata');
@@ -53,6 +55,10 @@ export async function renderExport(): Promise<void> {
       await meta;
     }
     compositor = createCompositor(new OffscreenCanvas(width, height));
+    if (backgroundImage) {
+      backgroundBitmap = await decodeBackground(backgroundImage);
+      compositor.setImageAsset(backgroundImage.ref, backgroundBitmap);
+    }
     for (let i = 0; i < frames; i++) {
       const t = scene.time.toSource(i / fps);
       await frameAt(media, timing.toMedia(t));
@@ -67,6 +73,7 @@ export async function renderExport(): Promise<void> {
     void window.api.invoke('export:workerDone', false).catch(() => undefined);
   } finally {
     compositor?.dispose();
+    backgroundBitmap?.close();
     media.removeAttribute('src');
     media.load();
     media.remove();

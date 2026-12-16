@@ -15,6 +15,8 @@ import { listSources } from './capture/sources';
 import { createInvokeHandlers } from './ipc/handlers';
 import { createExportService } from './export/service';
 import { createProjectCatalog } from './project/catalog';
+import { createBackgroundAssets } from './project/backgroundAssets';
+import { toBackgroundPng } from './project/backgroundAssetsIpc';
 import { createPresetService } from './project/presets';
 import { createProjectDialogs } from './project/dialogs';
 import { createPreviewMediaHandler } from './project/previewMedia';
@@ -125,6 +127,7 @@ void app.whenReady().then(() => {
   });
   protocol.handle(PREVIEW_MEDIA_SCHEME, createPreviewMediaHandler((id, key) => projectStore.resolveMedia(id, key)));
   const presets = createPresetService(join(app.getPath('userData'), 'style-presets.json'));
+  const backgroundAssets = createBackgroundAssets({ directory: projectStore.getDir, reencode: toBackgroundPng });
   const projectDialogs = createProjectDialogs(projectsRoot);
   const recording = createRecordingService({
     root: projectsRoot, store: projectStore, av: avCapture, getCaptureCapabilities, listCaptureSources,
@@ -150,6 +153,7 @@ void app.whenReady().then(() => {
     project: projectStore.snapshot,
     resolveMedia: (id, key) => projectStore.resolveMedia(id, key),
     ffmpegPath: async () => (await getCaptureCapabilities()).ffmpegPath,
+    background: backgroundAssets.get,
     onExportError: (error) => diagnostics.report('export_failed', error),
   });
   flushProjectsBeforeQuit(app, { async flushAll() {
@@ -169,7 +173,7 @@ void app.whenReady().then(() => {
       projectStore,
       projectDialogs,
       av: { avCapture, openExternal: (uri) => shell.openExternal(uri) },
-      recording, shortcuts, exporter, presets, catalog,
+      recording, shortcuts, exporter, presets, catalog, backgroundAssets,
       canControlExport: (event) => mainSenders.has(event.sender.id),
       canControlRecording: (event, action) => mainSenders.has(event.sender.id) ||
         (action !== 'start' && toolbar?.owns(event.sender.id) === true),

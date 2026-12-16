@@ -15,6 +15,7 @@ import { createDefaultProject } from '../../domain/model';
 const run = promisify(execFile);
 const requireHere = createRequire(import.meta.url);
 const enabled = process.env['FOCUSCAST_PREVIEW_SMOKE'] === '1';
+const assetSmoke = process.env['FOCUSCAST_SMOKE_ASSET'] === '1';
 const catalogSmoke = process.env['FOCUSCAST_SMOKE_CATALOG'] === '1';
 const presetSmoke = process.env['FOCUSCAST_SMOKE_PRESETS'] === '1';
 const overlaySmoke = process.env['FOCUSCAST_SMOKE_OVERLAYS'] === '1';
@@ -51,6 +52,8 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
     }
     await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30',
       '-t', '6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '15', '-movflags', '+faststart', join(media, 'screen.mp4')]);
+    if (assetSmoke) await run(ffmpeg, ['-v','error','-nostdin','-f','lavfi','-i','color=c=magenta:size=240x160:rate=1',
+      '-threads','1','-frames:v','1','-update','1',join(dir,'synthetic-background.png')]);
     if (overlaySmoke) await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'lavfi',
       '-i', 'color=c=blue:size=160x120:rate=30', '-t', '6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '15',
       '-movflags', '+faststart', join(media, 'webcam.mp4')]);
@@ -95,6 +98,7 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
     expect(result.stdout, result.stderr).toContain('PREVIEW_E2E_PASS');
     expect(result.stdout, result.stderr).not.toContain('PREVIEW_E2E_FAIL');
     if (process.env['FOCUSCAST_SMOKE_OFFLINE'] === '1') expect(result.stdout, result.stderr).toContain('OFFLINE_E2E_PASS');
+    if (assetSmoke) expect(result.stdout, result.stderr).toContain('ASSET_E2E_PASS');
     if (catalogSmoke) expect(result.stdout, result.stderr).toContain('CATALOG_E2E_PASS');
     if (presetSmoke) expect(result.stdout, result.stderr).toContain('PRESETS_E2E_PASS');
     if (overlaySmoke) expect(result.stdout, result.stderr).toContain('OVERLAYS_E2E_PASS');
