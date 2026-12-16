@@ -285,6 +285,8 @@ app.on('browser-window-created', async (_event, window) => {
         })()`);
         await button('保存导出…');
         await probe("document.querySelector('.export-panel').innerText.includes('已导出 FocusCast.mp4')", 24000);
+        assert.equal((await readdir(fixture)).some(x => x.startsWith('.focuscast-export-')), false,
+          'completed state must not be visible before cleanup finishes');
         for (const frame of comparisonFrames) assert.equal(exportHashes.get(frame), previewHashes.get(frame),
           `frame ${frame}: same source time and resolution should match pixel-for-pixel before encoding`);
         await evalIn(`(() => {
@@ -306,13 +308,12 @@ app.on('browser-window-created', async (_event, window) => {
         })()`);
         await button('保存导出…');
         await probe("Array.from(document.querySelectorAll('.export-panel button')).some(b=>b.textContent==='取消导出')");
-        await button('取消导出');
-        await probe("document.querySelector('.export-panel').innerText.includes('已取消导出')");
         const deadline = Date.now() + 2000;
-        while ((await readdir(fixture)).some((x) => x.startsWith('.focuscast-export-'))) {
-          if (Date.now() >= deadline) throw Error('Cancelled export left temporary files behind');
-          await new Promise((resolve) => setTimeout(resolve, 30));
-        }
+        await button('取消导出');
+        await probe("document.querySelector('.export-panel').innerText.includes('已取消导出')", 2000);
+        assert.ok(Date.now() <= deadline, 'cancellation took longer than two seconds');
+        assert.equal((await readdir(fixture)).some(x => x.startsWith('.focuscast-export-')), false,
+          'cancelled state must not be visible before cleanup finishes');
         console.log('EXPORT_E2E_PASS');
       }
       await button('返回首页');
