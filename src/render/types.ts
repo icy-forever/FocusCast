@@ -5,6 +5,7 @@
  */
 import type { Viewport } from '../domain/camera/types';
 import type { CameraVelocity } from '../domain/camera/trajectory';
+import type { AnnotationDraw, KeyBubble, WebcamDraw } from '../domain/overlays';
 import type { PointerDrawStates } from '../domain/pointerEffects';
 import type { Layout, Size } from '../domain/layout';
 import type { Crop, DeepReadonly, Style } from '../domain/model';
@@ -29,6 +30,9 @@ export interface FrameContext {
   readonly cameraVelocity?: CameraVelocity;
   readonly playbackSpeed?: number;
   readonly pointer?: PointerDrawStates;
+  readonly annotations?: readonly AnnotationDraw[];
+  readonly keys?: KeyBubble | null;
+  readonly webcam?: WebcamDraw | null;
 }
 
 export interface Compositor {
@@ -38,7 +42,7 @@ export interface Compositor {
    * Draws one output frame. A null frame (or a video without a decoded picture yet) draws a neutral
    * placeholder inside Content_Rect. Does nothing while the WebGL context is lost.
    */
-  render(frame: FrameSource | null, ctx: FrameContext): void;
+  render(frame: FrameSource | null, ctx: FrameContext, webcam?: FrameSource | null): void;
   /**
    * Registers an image for `background.type === 'image'`; `key` is the background's `path`. The
    * caller loads the image (the compositor does no I/O). Replacing a key re-uploads it.

@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { createHistory } from '../../domain/history';
 import { canvasToSource, clampViewport, sourceToCanvas, visibleSourceRect } from '../../domain/layout';
 import { parseProject, type ProjectModel } from '../../domain/model';
 import { TimelineEditor } from './TimelineEditor';
 import { ExportPanel } from './ExportPanel';
+import { OverlayControls } from './OverlayControls';
+import { createWebcamPreview } from './webcamPreview';
 import { createScreenTiming } from '../../domain/screenTiming';
 import type { ProjectOpenSuccess } from '../../shared/project';
 import type { ProjectPreviewSource } from '../../shared/preview';
@@ -40,7 +42,7 @@ export function ProjectPreview({ opened, onHome, notices }: Props) {
   const [saveError, setSaveError] = useState('');
   const pendingSave = useRef<Promise<void>>(Promise.resolve());
   const unsaved = useRef(false);
-  const scene = useMemo(() => load.type === 'ready' ? buildProjectScene(project, load.source.events) : null, [project, load]);
+  const scene = useMemo(() => load.type === 'ready' ? buildProjectScene(project, load.source.events, load.source.keys) : null, [project, load]);
 
   const push = (next: ProjectModel) => {
     setProject(next);
@@ -138,6 +140,7 @@ interface SurfaceProps {
 
 function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUndo, onRedo, projectId, beforeExport }: SurfaceProps) {
   const screen = useRef<HTMLVideoElement>(null);
+  const secondary = useRef<HTMLVideoElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const transport = useRef<PreviewTransport | null>(null);
@@ -145,6 +148,8 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
   const playhead = useRef(0);
   const priorTime = useRef(scene.time);
   const [focus, setFocus] = useState<string | null>(null);
+  const [annotationPick, setAnnotationPick] = useState<string | null>(null);
+  const [cameraPick, setCameraPick] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [quality, setQuality] = useState(1080);
   const [error, setError] = useState('');
@@ -167,17 +172,33 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       const initialOutput = scene.time.toOutput(anchor) ?? scene.time.pieces().find((p) => p.sourceStart >= anchor)?.outputStart ?? scene.time.totalOutput();
       priorTime.current = scene.time;
       setPlaying(false);
+      let currentFrame: {t: number; q: number} | undefined;
+      const redraw = () => {
+        if (!currentFrame) return;
+        const { t, q } = currentFrame;
+        const ctx = scene.frameAt(t, q, 'export');
+        const picture = webcam?.at(t, !video.paused && !video.seeking, video.playbackRate) ?? null;
+        compositor.render(video, ctx, picture);
+        target.dataset['sourceTime'] = String(t);
+        target.dataset['webcamReady'] = String(Boolean(picture));
+      };
+      const webcam = secondary.current ? createWebcamPreview(secondary.current, redraw) : undefined;
+      const pauseWebcam = () => secondary.current?.pause();
+      video.addEventListener('pause', pauseWebcam);
+      video.addEventListener('waiting', pauseWebcam);
       const playback = createPreviewTransport({
         video, audio: mixEngine.tracks, sound: mixEngine.scheduler, time: scene.time,
         timing: createScreenTiming(source.screenTiming), initialOutput,
         draw: (t, q) => {
-          compositor.render(video, scene.frameAt(t, q, 'export'));
-          target.dataset['sourceTime'] = String(t);
+          currentFrame = { t, q }; redraw();
         },
         onTime: (t) => { playhead.current = t; setTime(t); }, onPlayback: setPlaying, onError: setError, onQuality: setQuality,
       });
       transport.current = playback;
-      dispose = () => { playback.dispose(); mixEngine.dispose(); compositor.dispose(); };
+      dispose = () => {
+        video.removeEventListener('pause', pauseWebcam); video.removeEventListener('waiting', pauseWebcam);
+        webcam?.dispose(); playback.dispose(); mixEngine.dispose(); compositor.dispose();
+      };
     } catch {
       setError('无法启动 WebGL 2 合成。请检查显卡与驱动是否支持。');
     }
@@ -199,7 +220,8 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
   const disabled = total === 0 || error.length > 0;
 
   const activeShot = project.zoomSegments.find((shot) => shot.id === focus);
-  const ctx = activeShot ? scene.frameAt(scene.time.toSource(time), quality, 'export') : undefined;
+  const picked = project.annotations.find((a) => a.id === annotationPick);
+  const ctx = (activeShot || picked || cameraPick) ? scene.frameAt(scene.time.toSource(time), quality, 'export') : undefined;
   const box = activeShot && ctx ? (() => {
     const view = clampViewport({ cx: activeShot.focus?.x ?? 0.5, cy: activeShot.focus?.y ?? 0.5, scale: activeShot.scale }, ctx.layout, ctx.style.zoomMode);
     const rect = visibleSourceRect(view, ctx.layout, ctx.style.zoomMode);
@@ -208,8 +230,8 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
     return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
   })() : undefined;
 
-  function pickFocus(event: MouseEvent<HTMLCanvasElement>): void {
-    if (!activeShot || !ctx) return;
+  function pickFocus(event: PointerEvent<HTMLCanvasElement>): void {
+    if ((!activeShot && !picked && !cameraPick) || !ctx) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const { width, height } = ctx.layout.canvas;
     const scale = Math.min(rect.width / width, rect.height / height);
@@ -219,6 +241,23 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
     if (x < 0 || x > width || y < 0 || y > height) return;
     const point = canvasToSource({ x, y }, ctx.viewport, ctx.layout, ctx.style.zoomMode);
     const norm = (v: number) => Math.min(1, Math.max(0, v));
+    if (cameraPick) {
+      onEdit({ ...project, style: { ...project.style,
+        webcam: { ...project.style.webcam, position: 'custom', customPos: { x: norm(x / width), y: norm(y / height) } } } });
+      setCameraPick(false);
+      return;
+    }
+    if (picked) {
+      const normalized = picked.anchor === 'canvas' ? { x: x / width, y: y / height } : point;
+      const move = picked.kind === 'arrow' ? { ...picked, from: { x: norm(normalized.x), y: norm(normalized.y) },
+        to: { x: norm(normalized.x + picked.to.x - picked.from.x), y: norm(normalized.y + picked.to.y - picked.from.y) } }
+        : { ...picked, rect: { ...picked.rect, x: Math.min(1 - picked.rect.w, norm(normalized.x)),
+          y: Math.min(1 - picked.rect.h, norm(normalized.y)) } };
+      onEdit({ ...project, annotations: project.annotations.map((a) => a.id === picked.id ? move : a) });
+      setAnnotationPick(null);
+      return;
+    }
+    if (!activeShot) return;
     onEdit({ ...project, zoomSegments: project.zoomSegments.map((shot) => shot.id === activeShot.id ? {
       ...shot, focusMode: 'fixed', focus: { x: norm(point.x), y: norm(point.y) }, origin: 'manual',
     } : shot) });
@@ -229,6 +268,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
     <div className="project-preview__workspace">
     <div className="project-preview__workbench" ref={surface}
       onKeyDown={(event) => {
+        if (event.key === 'Escape') { setCameraPick(false); setAnnotationPick(null); setFocus(null); }
         if (event.code === 'Space' && event.target === event.currentTarget && !disabled) {
           event.preventDefault();
           toggle();
@@ -236,12 +276,18 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       }}
       tabIndex={0} aria-label="播放预览">
       <div className="project-preview__stage">
-        <canvas ref={canvas} aria-label="合成预览画面" data-pick={Boolean(activeShot)} onClick={pickFocus} />
+        <canvas ref={canvas} aria-label="合成预览画面" data-pick={Boolean(activeShot || picked || cameraPick)}
+          onPointerDown={(event) => {
+            if (event.button === 0 && (activeShot || picked || cameraPick)) event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerUp={(event) => { if (event.button === 0) pickFocus(event); }} />
         {ctx && box && <svg className="project-preview__focus" viewBox={`0 0 ${ctx.layout.canvas.width} ${ctx.layout.canvas.height}`} aria-hidden="true">
           <rect {...box} fill="none" stroke="#c4a9ff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
         </svg>}
         <video className="project-preview__decoder" aria-hidden="true" preload="auto" crossOrigin="anonymous" src={source.screen} muted playsInline ref={screen} />
+        {source.webcam && <video className="project-preview__decoder" aria-hidden="true" preload="auto" crossOrigin="anonymous" src={source.webcam} muted playsInline ref={secondary} />}
       </div>
+      {(picked || cameraPick) && <p role="status" className="project-preview__notice">在预览中拖动到目标位置，Esc 取消。</p>}
       {source.notice && <p role="status" className="project-preview__notice">{source.notice}</p>}
       {total === 0 && <p role="status" className="project-preview__notice">所有素材均被剪切，暂无可播放的画面。</p>}
       {error && <p role="alert" className="project-preview__notice">{error}</p>}
@@ -262,6 +308,10 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       systemWaveform={source.systemWaveform} micWaveform={source.micWaveform}
       canUndo={canUndo} canRedo={canRedo} selectedFocus={focus} onFocus={setFocus} onSeek={(t) => transport.current?.seek(t)}
       onPlay={toggle} onEdit={onEdit} onUndo={onUndo} onRedo={onRedo} />
+    <OverlayControls project={project} time={scene.time} output={Math.min(time, total)} hasCamera={Boolean(source.webcam)}
+      hasKeys={Boolean(source.keys)} onEdit={onEdit} onPick={(id) => { setCameraPick(false); setFocus(null); setAnnotationPick(id); surface.current?.focus(); }}
+      onCameraPick={() => { setFocus(null); setAnnotationPick(null); setCameraPick(true); surface.current?.focus(); }}
+      onSeek={(t) => transport.current?.seek(t)} />
     <ExportPanel projectId={projectId} duration={total} beforeStart={beforeExport} />
     </div>
   );

@@ -37,18 +37,29 @@ export async function renderExport(): Promise<void> {
   media.className = 'recorder-video';
   document.body.append(media);
   let compositor: ReturnType<typeof createCompositor> | undefined;
+  let webcam: HTMLVideoElement | undefined;
   try {
     const { snapshot, source, shortEdge, fps, width, height, frames } = await window.api.invoke('export:workerInit');
-    const scene = buildProjectScene(snapshot, source.events);
+    const scene = buildProjectScene(snapshot, source.events, source.keys);
     const timing = createScreenTiming(source.screenTiming);
     const metadata = waitFor(media, 'loadedmetadata');
     media.src = source.screen;
     await metadata;
+    if (source.webcam) {
+      webcam = document.createElement('video');
+      webcam.muted = true; webcam.playsInline = true; webcam.preload = 'auto'; webcam.crossOrigin = 'anonymous';
+      const meta = waitFor(webcam, 'loadedmetadata');
+      webcam.src = source.webcam;
+      await meta;
+    }
     compositor = createCompositor(new OffscreenCanvas(width, height));
     for (let i = 0; i < frames; i++) {
       const t = scene.time.toSource(i / fps);
       await frameAt(media, timing.toMedia(t));
-      compositor.render(media, scene.frameAt(t, shortEdge, 'export'));
+      const ctx = scene.frameAt(t, shortEdge, 'export');
+      const secondary = webcam && ctx.webcam && t < webcam.duration ? webcam : undefined;
+      if (secondary) await frameAt(secondary, t);
+      compositor.render(media, ctx, secondary ?? null);
       await window.api.invoke('export:workerFrame', i, compositor.readPixels());
     }
     await window.api.invoke('export:workerDone', true);
@@ -59,5 +70,6 @@ export async function renderExport(): Promise<void> {
     media.removeAttribute('src');
     media.load();
     media.remove();
+    webcam?.removeAttribute('src'); webcam?.load();
   }
 }

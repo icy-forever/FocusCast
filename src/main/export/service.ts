@@ -153,7 +153,7 @@ export function createExportService(deps: ExportDeps) {
       const expected = estimateExportBytes(work.options, work.plan);
       if ((await freeBytes(folder)) < expected.file + expected.scratch) throw new Error('目标位置空间不足。请缩短视频、降低分辨率，或选择另一个磁盘。');
       signal.throwIfAborted();
-      const found = await loadProjectPreview(projectId, deps.resolveMedia);
+      const found = await loadProjectPreview(projectId, deps.resolveMedia, snapshot.style.keystroke.enabled);
       if (!found.ok) throw new Error(found.message);
       work.temp = await mkdtemp(join(folder, '.focuscast-export-'));
       const out = join(work.temp, work.options.format === 'mp4' ? 'finished.mp4' : 'finished.gif');
