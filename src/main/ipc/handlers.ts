@@ -9,6 +9,8 @@ import type { RecordingController } from '../recording/controller';
 import { createRecordingHandlers } from '../recording/ipcHandlers';
 import type { RegionPickerService } from '../capture/regionPicker';
 import { parsePickRegionArgs, parseRegionPickedArgs } from '../capture/regionPickerArgs';
+import { createPresetHandlers } from '../project/presetIpc';
+import type { PresetService } from '../project/presets';
 import { createProjectInvokeHandlers, type ProjectDialogs, type ProjectIpcStore } from '../project/ipcHandlers';
 
 /** Main-process services the handlers read from. */
@@ -28,6 +30,7 @@ export interface InvokeHandlerDeps {
   readonly recording: RecordingController;
   readonly shortcuts: RecordingShortcutManager;
   readonly exporter: ExportService;
+  readonly presets: PresetService;
   readonly canControlExport: (event: IpcMainInvokeEvent) => boolean;
   readonly canControlRecording: (event: IpcMainInvokeEvent, action: 'read' | 'start' | 'control') => boolean;
 }
@@ -65,5 +68,6 @@ export function createInvokeHandlers(
     ...createAvInvokeHandlers(deps.av),
     ...createRecordingHandlers(deps.recording, deps.shortcuts, deps.canControlRecording),
     ...createExportHandlers(deps.exporter, deps.canControlExport),
+    ...createPresetHandlers(deps.presets, deps.canControlExport),
   };
 }

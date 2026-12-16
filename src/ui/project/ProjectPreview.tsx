@@ -5,6 +5,7 @@ import { parseProject, type ProjectModel } from '../../domain/model';
 import { TimelineEditor } from './TimelineEditor';
 import { ExportPanel } from './ExportPanel';
 import { OverlayControls } from './OverlayControls';
+import { PresetPanel } from './PresetPanel';
 import { createWebcamPreview } from './webcamPreview';
 import { createScreenTiming } from '../../domain/screenTiming';
 import type { ProjectOpenSuccess } from '../../shared/project';
@@ -312,6 +313,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       hasKeys={Boolean(source.keys)} onEdit={onEdit} onPick={(id) => { setCameraPick(false); setFocus(null); setAnnotationPick(id); surface.current?.focus(); }}
       onCameraPick={() => { setFocus(null); setAnnotationPick(null); setCameraPick(true); surface.current?.focus(); }}
       onSeek={(t) => transport.current?.seek(t)} />
+    <PresetPanel project={project} onEdit={onEdit} />
     <ExportPanel projectId={projectId} duration={total} beforeStart={beforeExport} />
     </div>
   );
