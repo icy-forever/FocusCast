@@ -17,6 +17,7 @@ import type { AvRecorderCommand, AvRecorderMessage, PrivacySettingsKind } from '
 import type { CaptureCapabilities, PickRegionRequest, Rect, SourceInfo } from './capture';
 import type { ProjectModel } from '../domain/model';
 import type { MediaKey, PendingMediaResult, ProjectOpenResult, ProjectSaveResult } from './project';
+import type { ProjectPreviewResult } from './preview';
 
 // ---------------------------------------------------------------------------------------------
 // Contract
@@ -43,6 +44,7 @@ export interface InvokeContract {
    * Validates the edited project and schedules an autosave 2 s after the last change
    * (Requirement 5.2). Invalid data is refused with field paths and nothing is written.
    */
+  'project:preview': { args: [projectId: string]; result: ProjectPreviewResult };
   'project:update': { args: [projectId: string, project: ProjectModel]; result: ProjectSaveResult };
   /** Writes pending changes of the project now. */
   'project:flush': { args: [projectId: string]; result: ProjectSaveResult };
@@ -88,6 +90,7 @@ export const INVOKE_CHANNELS = Object.freeze({
   'capture:pickRegion': true,
   'capture:regionPicked': true,
   'capture:regionCancelled': true,
+  'project:preview': true,
   'project:update': true,
   'project:flush': true,
   'project:close': true,

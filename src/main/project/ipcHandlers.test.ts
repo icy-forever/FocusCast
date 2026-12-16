@@ -10,6 +10,7 @@ const PENDING = '9d7c6b5a-4f3e-4d2c-8b1a-0f9e8d7c6b5a';
 function recordingStore() {
   const calls: Array<[string, ...unknown[]]> = [];
   const store: ProjectIpcStore = {
+    resolveMedia: async () => undefined,
     update: (projectId, project) => {
       calls.push(['update', projectId, project]);
       return { ok: true };

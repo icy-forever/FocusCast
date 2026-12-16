@@ -71,11 +71,19 @@ export function createContentPass(env: GlEnv): Pass {
         frame.bind(0);
         const uv = outputToTextureUv(g, crop);
         const bounds = cropUvRect(crop);
+        const du = bounds.u1 - bounds.u0;
+        const dv = bounds.v1 - bounds.v0;
+        const velocity = f.ctx.cameraVelocity;
+        const exposure = f.ctx.style.motionBlur.enabled ? f.ctx.style.motionBlur.intensity * (f.ctx.playbackSpeed ?? 1) / 60 : 0;
+        const view = f.ctx.viewport;
         program.setAll({
           u_hasFrame: 1,
           u_uvMap: [uv.sx, uv.sy, uv.ox, uv.oy],
           u_uvBounds: [bounds.u0, bounds.v0, bounds.u1, bounds.v1],
           u_lod: filter.lod,
+          u_blur: [(velocity?.vx ?? 0) * du * exposure, (velocity?.vy ?? 0) * dv * exposure,
+            (velocity?.vScale ?? 0) * exposure / view.scale],
+          u_blurCenter: [bounds.u0 + view.cx * du, bounds.v0 + view.cy * dv],
           u_bicubic: filter.bicubic ? 1 : 0,
         });
       } else {

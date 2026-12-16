@@ -21,11 +21,12 @@ import { computeFrameGeometry } from './math/geometry';
 import { flipRowsInPlace } from './math/pixels';
 import { createBackgroundPass } from './passes/background';
 import { createContentPass } from './passes/content';
+import { createPointerPass } from './passes/pointer';
 import type { GlEnv, Pass, PassFactory, PassFrame } from './passes/types';
 import type { Compositor, FrameContext, FrameSource } from './types';
 
 /** Passes in drawing order (bottom to top). */
-export const DEFAULT_PASSES: readonly PassFactory[] = Object.freeze([createBackgroundPass, createContentPass]);
+export const DEFAULT_PASSES: readonly PassFactory[] = Object.freeze([createBackgroundPass, createContentPass, createPointerPass]);
 
 export interface CompositorOptions {
   /** Keep the drawing buffer after compositing (needed for `toDataURL` or late readback). */

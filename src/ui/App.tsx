@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CaptureCapabilities } from '../shared/capture';
+import type { ProjectOpenSuccess } from '../shared/project';
+import { ProjectPreview } from './project/ProjectPreview';
 import { OpenProjectEntry } from './project/OpenProjectEntry';
 import { SourcePicker } from './record/SourcePicker';
 import './App.css';
@@ -118,8 +120,10 @@ function FocusMark() {
 }
 
 export function App() {
+  const [opened, setOpened] = useState<ProjectOpenSuccess | null>(null);
   const version = useAppVersion();
   const capabilities = capabilitiesView(useCaptureCapabilities());
+  if (opened) return <ProjectPreview key={opened.projectId} opened={opened} onHome={() => setOpened(null)} />;
 
   return (
     <main className="home">
@@ -150,7 +154,7 @@ export function App() {
           <span>{capabilities.label}</span>
         </p>
         {/* Unobtrusive entry; the recent projects list (task 4.5) will sit next to it. */}
-        <OpenProjectEntry />
+        <OpenProjectEntry onOpened={setOpened} />
       </footer>
     </main>
   );
