@@ -1,3 +1,4 @@
+import type { ScreenTiming } from '../../domain/screenTiming';
 import type { TimeMapper } from '../../domain/timeMapper';
 import type { PreviewSound } from './previewAudio';
 
@@ -39,6 +40,7 @@ interface DriverOptions {
   readonly video: HTMLVideoElement;
   readonly audio: readonly AudioTrack[];
   readonly time: TimeMapper;
+  readonly timing: ScreenTiming;
   readonly sound: PreviewSound;
   readonly draw: (source: number, shortEdge: number) => void;
   readonly onTime: (output: number) => void;
@@ -65,7 +67,7 @@ export interface PreviewTransport {
  * follow the same Source_Time and playback rate; they pause while video is waiting or seeking.
  */
 export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
-  const { video, audio, time } = opts;
+  const { video, audio, time, timing } = opts;
   const total = time.totalOutput();
   let output = 0;
   let wantsPlay = false;
@@ -118,7 +120,7 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
   function paint(source: number): void {
     if (
       disposed || video.seeking || video.readyState < HAVE_CURRENT_DATA ||
-      !Number.isFinite(source) || source < 0 || (pendingSource !== undefined && Math.abs(source - pendingSource) > EPS)
+      !Number.isFinite(source) || source < 0 || pendingSource !== undefined
     ) return;
     const action = sourceAction(time, source);
     if (action.type === 'seek') {
@@ -150,6 +152,12 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
     lastSource = source;
   }
 
+  function presentDecoded(mediaTime: number): void {
+    const mapped = timing.fromMedia(mediaTime);
+    if (mapped.skipToSource !== undefined) seekSourceTime(mapped.skipToSource);
+    else if (mapped.sourceTime >= seekFloor - 0.05) paint(Math.max(seekFloor, mapped.sourceTime));
+  }
+
   function frames(): void {
     cancel();
     if (!wantsPlay || disposed || video.seeking || pendingSource !== undefined) return;
@@ -159,7 +167,7 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
         cancelFrame = undefined;
         if (disposed || expected !== generation) return;
         // The presented frame's Source_Time drives camera/overlays. No extrapolation in cut gaps.
-        if (metadata.mediaTime >= seekFloor - 0.05) paint(Math.max(seekFloor, metadata.mediaTime));
+        presentDecoded(metadata.mediaTime);
         frames();
       });
       cancelFrame = () => video.cancelVideoFrameCallback(id);
@@ -167,7 +175,7 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
       const id = requestAnimationFrame(() => {
         cancelFrame = undefined;
         if (disposed || expected !== generation) return;
-        if (video.currentTime !== lastSource) paint(video.currentTime);
+        if (video.currentTime !== lastSource) presentDecoded(video.currentTime);
         frames();
       });
       cancelFrame = () => cancelAnimationFrame(id);
@@ -193,8 +201,9 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
     if (expected !== undefined && Math.abs(video.currentTime - expected) > 0.05) return;
     pendingSource = undefined;
     buffering = false;
-    paint(video.currentTime);
-    syncAudio(video.currentTime, time.speedAt(video.currentTime), true);
+    const t = timing.fromMedia(video.currentTime).sourceTime;
+    paint(t);
+    syncAudio(t, time.speedAt(t), true);
     resume();
   }
 
@@ -203,14 +212,15 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
     cancel();
     pauseAudio();
     seekFloor = source;
+    const media = timing.toMedia(source);
     pendingSource = Number.isFinite(video.duration)
-      ? Math.min(source, Math.max(0, video.duration - EPS)) : source;
+      ? Math.min(media, Math.max(0, video.duration - EPS)) : media;
     if (video.readyState < 1) return; // loadedmetadata applies the newest pending seek.
     if (Math.abs(video.currentTime - pendingSource) > EPS) video.currentTime = pendingSource;
     else if (!video.seeking) completeSeek();
   }
 
-  const onMetadata = () => seekSourceTime(pendingSource ?? seekSource(time, output));
+  const onMetadata = () => seekSourceTime(pendingSource === undefined ? seekSource(time, output) : seekFloor);
   const onReady = () => completeSeek();
   const onWaiting = () => { buffering = true; pauseAudio(); };
   const onPlaying = () => {

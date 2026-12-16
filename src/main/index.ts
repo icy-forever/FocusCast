@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, desktopCapturer, ipcMain, protocol, screen, session, shell } from 'electron';
+import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, protocol, screen, session, shell } from 'electron';
 import { registerInvokeHandlers } from '../shared/ipc';
 import { PREVIEW_MEDIA_SCHEME } from '../shared/preview';
 import {
@@ -17,6 +17,9 @@ import { createProjectDialogs } from './project/dialogs';
 import { createPreviewMediaHandler } from './project/previewMedia';
 import { flushProjectsBeforeQuit } from './project/flushOnQuit';
 import { createProjectStore, defaultProjectsRoot } from './project/store';
+import { createRecordingService } from './recording/service';
+import { createRecordingShortcuts } from './recording/shortcuts';
+import { installRecordingOverlay } from './recording/overlay';
 import {
   installNetworkGuardForAllSessions,
   installWebContentsGuards,
@@ -39,6 +42,7 @@ const entryUrl =
   devServerOrigin ?? pathToFileURL(join(__dirname, '../renderer/index.html')).href;
 
 const PRELOAD_PATH = join(__dirname, '../preload/index.js');
+const mainSenders = new Set<number>();
 
 // Sandbox every renderer, including any created later by dependencies.
 app.enableSandbox();
@@ -72,6 +76,9 @@ function createMainWindow(): BrowserWindow {
     webPreferences: secureWebPreferences(PRELOAD_PATH),
   });
 
+  const id = win.webContents.id;
+  mainSenders.add(id);
+  win.once('closed', () => mainSenders.delete(id));
   win.once('ready-to-show', () => win.show());
   void win.loadURL(entryUrl);
   return win;
@@ -109,7 +116,23 @@ void app.whenReady().then(() => {
   });
   protocol.handle(PREVIEW_MEDIA_SCHEME, createPreviewMediaHandler((id, key) => projectStore.resolveMedia(id, key)));
   const projectDialogs = createProjectDialogs(projectsRoot);
-  flushProjectsBeforeQuit(app, projectStore);
+  const recording = createRecordingService({
+    root: projectsRoot, store: projectStore, av: avCapture, getCaptureCapabilities, listCaptureSources,
+  });
+  const shortcuts = createRecordingShortcuts(process.platform === 'win32'
+    ? { register: (key, handler) => globalShortcut.register(key, handler), unregister: (key) => globalShortcut.unregister(key) }
+    : { register: () => false, unregister: () => undefined },
+  recording, join(app.getPath('userData'), 'recording-shortcuts.json'));
+  if (process.platform === 'win32') void shortcuts.init();
+  const toolbar = process.platform === 'win32' ? installRecordingOverlay({
+    entry: entryUrl, webPreferences: secureWebPreferences(PRELOAD_PATH), controls: recording,
+  }) : undefined;
+  flushProjectsBeforeQuit(app, { async flushAll() {
+    shortcuts.dispose();
+    await recording.shutdown();
+    toolbar?.dispose();
+    await projectStore.flushAll();
+  } });
   registerInvokeHandlers(
     ipcMain,
     createInvokeHandlers({
@@ -119,6 +142,9 @@ void app.whenReady().then(() => {
       projectStore,
       projectDialogs,
       av: { avCapture, openExternal: (uri) => shell.openExternal(uri) },
+      recording, shortcuts,
+      canControlRecording: (event, action) => mainSenders.has(event.sender.id) ||
+        (action !== 'start' && toolbar?.owns(event.sender.id) === true),
     }),
     (event) => isTrustedIpcSender(event, entryUrl),
   );

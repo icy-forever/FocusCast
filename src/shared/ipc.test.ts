@@ -67,6 +67,11 @@ function registerVersionHandler(transport: ReturnType<typeof createTransport>) {
       'avrec:post': { parseArgs: notUsedHere, handle: notUsedHere },
       // Project channels are covered by src/main/project/ipcHandlers.test.ts.
       'project:preview': { parseArgs: notUsedHere, handle: notUsedHere },
+      'recording:state': { parseArgs: noArgs, handle: notUsedHere },
+      'recording:start': { parseArgs: notUsedHere, handle: notUsedHere },
+      'recording:arm': { parseArgs: notUsedHere, handle: notUsedHere },
+      'recording:shortcuts': { parseArgs: notUsedHere, handle: notUsedHere },
+      'recording:command': { parseArgs: notUsedHere, handle: notUsedHere },
       'project:update': { parseArgs: notUsedHere, handle: () => ({ ok: true }) },
       'project:flush': { parseArgs: notUsedHere, handle: () => ({ ok: true }) },
       'project:close': { parseArgs: notUsedHere, handle: () => ({ ok: true }) },

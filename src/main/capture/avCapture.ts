@@ -216,6 +216,12 @@ export function createAvCapture(deps: AvCaptureDeps): AvCaptureService {
       log('recorder renderer gone', details.reason);
       rec?.warnings.push(`录制进程退出（${details.reason}）`);
     });
+    w.webContents.once('did-finish-load', () => {
+      // The user asked to start a recording with enabled media tracks. Propagate that
+      // activation to this app-owned window for the platform display-media request.
+      void w.webContents.executeJavaScript("window.dispatchEvent(new Event('focuscast:prepare-recorder'))", true)
+        .catch(() => log('recorder activation failed'));
+    });
     void w.loadURL(`${deps.entryUrl}${RECORDER_ROUTE_HASH}`).catch((error: unknown) => log('recorder window failed to load', error));
     return w;
   };

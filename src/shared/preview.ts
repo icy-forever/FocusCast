@@ -1,3 +1,4 @@
+import type { ScreenRunTiming } from '../domain/screenTiming';
 import type { InputEvent } from '../domain/input/events';
 
 export const PREVIEW_MEDIA_SCHEME = 'focuscast-media';
@@ -12,6 +13,7 @@ export interface ProjectPreviewSource {
   readonly audioMic?: string;
   readonly webcam?: string;
   readonly events: readonly PreviewInputEvent[];
+  readonly screenTiming?: readonly ScreenRunTiming[];
   readonly notice?: string;
 }
 

@@ -24,11 +24,11 @@ export interface PauseSpan {
 
 export interface RecordingClock {
   /** Source_Time 0 = now. A clock is single-use: calling start() twice throws. */
-  start(): void;
+  start(firstFrameHr?: bigint): void;
   /** Freezes Source_Time. No-op when not running or already paused. */
   pause(): void;
   /** Continues Source_Time from where it was paused. No-op when not paused. */
-  resume(): void;
+  resume(firstFrameHr?: bigint): void;
   /**
    * Ends the recording: Source_Time stays at the stop instant and later timestamps map to null.
    * Closes an ongoing pause. No-op before start or when already stopped.
@@ -97,18 +97,22 @@ export function createRecordingClock(hr: () => bigint = () => process.hrtime.big
   }
 
   return {
-    start() {
+    start(firstFrameHr) {
       if (startHr !== null) throw new Error('RecordingClock.start() called twice; create a new clock per recording');
-      startHr = hr();
+      const at = hr();
+      startHr = firstFrameHr !== undefined && firstFrameHr <= at ? firstFrameHr : at;
     },
     pause() {
       if (startHr === null || stopHr !== null || currentPause()) return;
       spans.push({ startHr: hr(), endHr: null });
     },
-    resume() {
+    resume(firstFrameHr) {
       if (stopHr !== null) return;
       const span = currentPause();
-      if (span) span.endHr = hr();
+      if (span) {
+        const at = hr();
+        span.endHr = firstFrameHr !== undefined && span.startHr <= firstFrameHr && firstFrameHr <= at ? firstFrameHr : at;
+      }
     },
     stop() {
       if (startHr === null || stopHr !== null) return;

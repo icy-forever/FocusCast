@@ -18,6 +18,7 @@ import type { CaptureCapabilities, PickRegionRequest, Rect, SourceInfo } from '.
 import type { ProjectModel } from '../domain/model';
 import type { MediaKey, PendingMediaResult, ProjectOpenResult, ProjectSaveResult } from './project';
 import type { ProjectPreviewResult } from './preview';
+import type { RecordingCommand, RecordingRequest, RecordingShortcuts, RecordingStatus, ShortcutSettings } from './recording';
 
 // ---------------------------------------------------------------------------------------------
 // Contract
@@ -45,6 +46,11 @@ export interface InvokeContract {
    * (Requirement 5.2). Invalid data is refused with field paths and nothing is written.
    */
   'project:preview': { args: [projectId: string]; result: ProjectPreviewResult };
+  'recording:state': { args: []; result: RecordingStatus };
+  'recording:start': { args: [request: RecordingRequest]; result: RecordingStatus };
+  'recording:arm': { args: [request: RecordingRequest | null]; result: void };
+  'recording:shortcuts': { args: [bindings?: RecordingShortcuts]; result: ShortcutSettings };
+  'recording:command': { args: [command: RecordingCommand]; result: RecordingStatus };
   'project:update': { args: [projectId: string, project: ProjectModel]; result: ProjectSaveResult };
   /** Writes pending changes of the project now. */
   'project:flush': { args: [projectId: string]; result: ProjectSaveResult };
@@ -91,6 +97,11 @@ export const INVOKE_CHANNELS = Object.freeze({
   'capture:regionPicked': true,
   'capture:regionCancelled': true,
   'project:preview': true,
+  'recording:state': true,
+  'recording:start': true,
+  'recording:arm': true,
+  'recording:shortcuts': true,
+  'recording:command': true,
   'project:update': true,
   'project:flush': true,
   'project:close': true,
