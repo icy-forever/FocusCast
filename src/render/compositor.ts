@@ -22,11 +22,12 @@ import { flipRowsInPlace } from './math/pixels';
 import { createBackgroundPass } from './passes/background';
 import { createContentPass } from './passes/content';
 import { createPointerPass } from './passes/pointer';
+import { createOverlaysPass } from './passes/overlays';
 import type { GlEnv, Pass, PassFactory, PassFrame } from './passes/types';
 import type { Compositor, FrameContext, FrameSource } from './types';
 
 /** Passes in drawing order (bottom to top). */
-export const DEFAULT_PASSES: readonly PassFactory[] = Object.freeze([createBackgroundPass, createContentPass, createPointerPass]);
+export const DEFAULT_PASSES: readonly PassFactory[] = Object.freeze([createBackgroundPass, createContentPass, createPointerPass, createOverlaysPass]);
 
 export interface CompositorOptions {
   /** Keep the drawing buffer after compositing (needed for `toDataURL` or late readback). */
@@ -39,6 +40,7 @@ interface GlState {
   env: GlEnv;
   passes: Pass[];
   frameTexture: FrameTexture;
+  webcamTexture: FrameTexture;
   images: Map<string, ImageTexture>;
 }
 
@@ -62,6 +64,7 @@ export function createCompositor(canvas: CompositorCanvas, options: CompositorOp
     if (s === null || !deleteObjects) return;
     for (const pass of s.passes) pass.dispose();
     s.frameTexture.dispose();
+    s.webcamTexture.dispose();
     for (const texture of s.images.values()) texture.dispose();
     s.env.pool.dispose();
     s.env.quad.dispose();
@@ -97,7 +100,7 @@ export function createCompositor(canvas: CompositorCanvas, options: CompositorOp
       env.quad.dispose();
       throw error;
     }
-    return { env, passes, frameTexture: new FrameTexture(gl), images };
+    return { env, passes, frameTexture: new FrameTexture(gl), webcamTexture: new FrameTexture(gl), images };
   }
 
   const onLost = (event: Event) => {
@@ -132,7 +135,7 @@ export function createCompositor(canvas: CompositorCanvas, options: CompositorOp
       return lost;
     },
     resize,
-    render(frame: FrameSource | null, ctx: FrameContext): void {
+    render(frame: FrameSource | null, ctx: FrameContext, webcam?: FrameSource | null): void {
       assertUsable();
       if (lost || gl.isContextLost()) return;
       const { width, height } = ctx.layout.canvas;
@@ -146,12 +149,18 @@ export function createCompositor(canvas: CompositorCanvas, options: CompositorOp
         uploaded = state.frameTexture;
       }
 
+      let second: FrameTexture | null = null;
+      const secondary = ctx.webcam && webcam ? texImageSourceSize(webcam) : null;
+      if (secondary && webcam) {
+        state.webcamTexture.upload(webcam, secondary);
+        second = state.webcamTexture;
+      }
       const target: OutputTarget = { framebuffer: null, width, height, flipY: true };
       const passFrame: PassFrame = {
         ctx,
         geometry: computeFrameGeometry(ctx.layout, ctx.viewport, ctx.style.zoomMode),
         target,
-        frame: uploaded,
+        frame: uploaded, webcam: second,
       };
       for (const pass of state.passes) pass.render(passFrame);
     },

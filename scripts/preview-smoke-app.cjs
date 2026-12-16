@@ -103,6 +103,40 @@ app.on('browser-window-created', async (_event, window) => {
       await probe("document.querySelector('canvas').height > document.querySelector('canvas').width");
       await button('撤销');
       await probe("document.querySelector('canvas').width > document.querySelector('canvas').height");
+      if (process.env.FOCUSCAST_SMOKE_OVERLAYS === '1') {
+        await evalIn("document.querySelector('.overlay-editor').open = true");
+        await seek(1.56, 1.56);
+        await probe("document.querySelector('canvas').dataset.webcamReady === 'true'");
+        const pip = await digest();
+        await seek(1.018, 1.018);
+        await button('左右分屏');
+        assert.equal(await evalIn("document.querySelector('[aria-label=摄像头布局时间轴] button').textContent"),'左右分屏');
+        await seek(1.56, 1.56);
+        await probe("document.querySelector('canvas').dataset.webcamReady === 'true'");
+        assert.notEqual(await digest(), pip, 'a real decoded stream should render in the split layout');
+        await button('撤销');
+        await seek(1.56, 1.56);
+        await probe("document.querySelector('canvas').dataset.webcamReady === 'true'");
+        assert.equal(await digest(), pip, 'undo returns to the same camera pixels');
+
+        await seek(1.018, 1.018);
+        await button('添加打码');
+        await button('添加文字');
+        await probe("document.querySelectorAll('[aria-label=标注时间轴] button').length === 2");
+        await seek(1.56, 1.56);
+        assert.notEqual(await digest(), pip, 'redaction and label change output pixels');
+        await evalIn("document.querySelectorAll('.overlay-editor fieldset')[1].querySelector('input[type=checkbox]').click()");
+        await seek(1.57, 1.57);
+        const keys = await digest();
+        await button('添加隐藏区间');
+        // It starts at the playhead and completely masks the otherwise visible shortcut.
+        await seek(1.64, 1.64);
+        assert.notEqual(await digest(), keys, 'the on-screen shortcut is hidden in the masked interval');
+        await button('撤销');
+        await seek(1.57, 1.57);
+        assert.equal(await digest(), keys, 'undo restores the exact shortcut and composed pixels');
+        console.log('OVERLAYS_E2E_PASS');
+      }
       if (process.env.FOCUSCAST_SMOKE_EXPORT === '1') {
         // Test exact composition times inside the decoded video frames, not the decoder's
         // ambiguous boundary between two neighboring H.264 PTS values.

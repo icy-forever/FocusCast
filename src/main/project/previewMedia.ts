@@ -55,7 +55,7 @@ async function previewTiming(screen: string): Promise<readonly ScreenRunTiming[]
   } finally { await handle.close(); }
 }
 
-export async function loadProjectPreview(projectId: string, resolve: ResolveMedia): Promise<ProjectPreviewResult> {
+export async function loadProjectPreview(projectId: string, resolve: ResolveMedia, includeKeys = false): Promise<ProjectPreviewResult> {
   try {
     const [screen, audioSystem, audioMic, webcam, log] = await Promise.all([
       ...TRACKS.map((key) => resolve(projectId, key)),
@@ -76,8 +76,9 @@ export async function loadProjectPreview(projectId: string, resolve: ResolveMedi
       ...(audioSystem && { audioSystem: previewTrackUrl(projectId, 'audioSystem') }),
       ...(audioMic && { audioMic: previewTrackUrl(projectId, 'audioMic') }),
       ...(webcam && { webcam: previewTrackUrl(projectId, 'webcam') }),
-      // The preview currently needs only pointer and cursor-shape events.
+      // Keep explicit recorded shortcut codes separate from the pointer/camera stream.
       events: parsed?.events.filter((e) => e.type !== 'key' && e.type !== 'windowRect') ?? [],
+      ...(includeKeys && parsed?.header?.keyboard && { keys: parsed.events.filter((e) => e.type === 'key') }),
       ...(screenTiming ? { screenTiming } : {}),
       ...(systemWaveform ? { systemWaveform } : {}),
       ...(micWaveform ? { micWaveform } : {}),

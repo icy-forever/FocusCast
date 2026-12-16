@@ -37,6 +37,7 @@ export interface PassFrame {
   readonly target: OutputTarget;
   /** The screen frame uploaded for this render, or null for the placeholder. */
   readonly frame: FrameTexture | null;
+  readonly webcam?: FrameTexture | null;
 }
 
 export interface Pass {

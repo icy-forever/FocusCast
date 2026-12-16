@@ -15,6 +15,7 @@ import { createDefaultProject } from '../../domain/model';
 const run = promisify(execFile);
 const requireHere = createRequire(import.meta.url);
 const enabled = process.env['FOCUSCAST_PREVIEW_SMOKE'] === '1';
+const overlaySmoke = process.env['FOCUSCAST_SMOKE_OVERLAYS'] === '1';
 const exportSmoke = process.env['FOCUSCAST_SMOKE_EXPORT'] === '1';
 
 it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays through a cut and closes', { timeout: 100000 }, async () => {
@@ -35,16 +36,21 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
     }
     await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30',
       '-t', '6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '15', '-movflags', '+faststart', join(media, 'screen.mp4')]);
-    const p = createDefaultProject({ duration: 6, media: { screen: 'media/screen.mp4' },
+    if (overlaySmoke) await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'lavfi',
+      '-i', 'color=c=blue:size=160x120:rate=30', '-t', '6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '15',
+      '-movflags', '+faststart', join(media, 'webcam.mp4')]);
+    const p = createDefaultProject({ duration: 6, media: { screen: 'media/screen.mp4', ...(overlaySmoke && { webcam: 'media/webcam.mp4' }) },
       inputLogRef: 'events.jsonl', sourceFrame: { width: 320, height: 180 } });
     p.zoomSegments = [{ id: 'z', start: 0.5, end: 4.8, scale: 2, enter: 0.5, exit: 0.5,
       easing: 'easeInOut', origin: 'manual', focusMode: 'fixed', focus: { x: 0.76, y: 0.33 } }];
     p.cutRanges = [{ id: 'cut', start: 2.4, end: 3.4 }];
     p.speedRanges = [{ id: 'fast', start: 3.4, end: 5, speed: 2 }];
+    if (overlaySmoke) p.style.keystroke.enabled = false;
     p.style.spotlight = { enabled: true, radius: 0.2, feather: 0.4, opacity: 0.55, scope: 'zoomOnly' };
     const events = [
-      { type: 'header', version: 1, capture: { kind: 'monitor', rect: { x: 0, y: 0, width: 320, height: 180 } }, keyboard: false, dpiScale: 1 },
+      { type: 'header', version: 1, capture: { kind: 'monitor', rect: { x: 0, y: 0, width: 320, height: 180 } }, keyboard: overlaySmoke, dpiScale: 1 },
       { type: 'move', t: 0, x: 0.7, y: 0.3, outside: false },
+      ...(overlaySmoke ? [{ type: 'key', t: 1.12, code: 'KeyQ', action: 'down', mods: { ctrl: true, alt: false, shift: false, meta: false } }] : []),
       { type: 'down', t: 1.31, button: 'left', x: 0.76, y: 0.33, outside: false },
       { type: 'cursorShape', t: 1.42, shape: 'hand' },
       { type: 'up', t: 1.6, button: 'left', x: 0.76, y: 0.33, outside: false },
@@ -73,6 +79,7 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
     });
     expect(result.stdout, result.stderr).toContain('PREVIEW_E2E_PASS');
     expect(result.stdout, result.stderr).not.toContain('PREVIEW_E2E_FAIL');
+    if (overlaySmoke) expect(result.stdout, result.stderr).toContain('OVERLAYS_E2E_PASS');
     if (exportSmoke) {
       expect(result.stdout, result.stderr).toContain('EXPORT_E2E_PASS');
       const probe = process.env['FOCUSCAST_SMOKE_FFPROBE'] ?? (process.platform === 'win32'

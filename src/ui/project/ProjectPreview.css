@@ -67,3 +67,13 @@
 .project-preview__sr {
   width: 1px; height: 1px; position: absolute; overflow: hidden; clip-path: inset(50%);
 }
+.overlay-editor { border: 1px solid #39324b; background: #171221; padding: .8rem 1rem; border-radius: .7rem; }
+.overlay-editor summary { cursor: pointer; color: #e8d9ff; }
+.overlay-editor fieldset { border: 1px solid #3b324d; border-radius: .45rem; margin-top: .7rem; min-width: 0; }
+.overlay-editor fieldset:disabled { opacity: .6; }
+.overlay-editor__row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; margin-top: .5rem; }
+.overlay-editor__row input[type="number"] { width: 4.5rem; }
+.overlay-editor__row input[type="text"] { width: 8rem; }
+.overlay-editor__rail { height: 1.65rem; position: relative; border-radius: .25rem; background: #241d31; }
+.overlay-editor__rail button { position: absolute; inset-block: 0; min-width: 3px; overflow: hidden; white-space: nowrap; padding: 0 2px; }
+.overlay-editor__playhead { position: absolute; z-index: 1; pointer-events: none; background: #d2aaff; inset-block: 0; width: 1px; }

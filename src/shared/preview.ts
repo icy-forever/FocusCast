@@ -6,6 +6,7 @@ export const PREVIEW_MEDIA_ORIGIN = `${PREVIEW_MEDIA_SCHEME}://local`;
 
 export type PreviewTrack = 'screen' | 'audioSystem' | 'audioMic' | 'webcam';
 export type PreviewInputEvent = Exclude<InputEvent, { type: 'key' | 'windowRect' }>;
+export type RecordedKey = Extract<InputEvent, { type: 'key' }>;
 
 export interface TrackWaveform { readonly duration: number; readonly peaks: readonly number[] }
 
@@ -15,6 +16,8 @@ export interface ProjectPreviewSource {
   readonly audioMic?: string;
   readonly webcam?: string;
   readonly events: readonly PreviewInputEvent[];
+  /** Only from a recording that explicitly enabled key capture. Local visual overlay only. */
+  readonly keys?: readonly RecordedKey[];
   readonly screenTiming?: readonly ScreenRunTiming[];
   readonly systemWaveform?: TrackWaveform;
   readonly micWaveform?: TrackWaveform;

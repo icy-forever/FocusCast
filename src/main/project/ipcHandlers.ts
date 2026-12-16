@@ -75,7 +75,7 @@ export function createProjectInvokeHandlers<E>(
   return {
     'project:preview': {
       parseArgs: (args) => parseArgsWith(ProjectIdArgsSchema, args),
-      handle: (_event, projectId) => loadProjectPreview(projectId, (id, key) => store.resolveMedia(id, key)),
+      handle: (_event, projectId) => loadProjectPreview(projectId, (id, key) => store.resolveMedia(id, key), true),
     },
     'project:update': {
       parseArgs: (args) => {
