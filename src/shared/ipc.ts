@@ -20,6 +20,7 @@ import type { MediaKey, PendingMediaResult, ProjectOpenResult, ProjectSaveResult
 import type { ProjectPreviewResult } from './preview';
 import type { PresetAction } from '../domain/presets';
 import type { PresetResult } from './presets';
+import type { ProjectHomeState, RecoverResult } from './projectHome';
 import type { ExportOptions, ExportPayload, ExportStatus } from './export';
 import type { RecordingCommand, RecordingRequest, RecordingShortcuts, RecordingStatus, ShortcutSettings } from './recording';
 
@@ -49,6 +50,11 @@ export interface InvokeContract {
    * (Requirement 5.2). Invalid data is refused with field paths and nothing is written.
    */
   'project:preview': { args: [projectId: string]; result: ProjectPreviewResult };
+  'home:projects': { args: []; result: ProjectHomeState };
+  'home:open': { args: [cardId: string]; result: ProjectOpenResult };
+  'home:thumb': { args: [cardId: string]; result: string | null };
+  'home:recover': { args: [cardId: string]; result: RecoverResult };
+  'home:trashRecording': { args: [cardId: string]; result: boolean };
   'preset:list': { args: []; result: PresetResult };
   'preset:mutate': { args: [action: PresetAction]; result: PresetResult };
   'preset:import': { args: []; result: PresetResult };
@@ -111,6 +117,11 @@ export const INVOKE_CHANNELS = Object.freeze({
   'capture:regionPicked': true,
   'capture:regionCancelled': true,
   'project:preview': true,
+  'home:projects': true,
+  'home:open': true,
+  'home:thumb': true,
+  'home:recover': true,
+  'home:trashRecording': true,
   'preset:list': true,
   'preset:mutate': true,
   'preset:import': true,

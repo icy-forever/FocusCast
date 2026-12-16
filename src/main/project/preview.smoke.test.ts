@@ -15,6 +15,7 @@ import { createDefaultProject } from '../../domain/model';
 const run = promisify(execFile);
 const requireHere = createRequire(import.meta.url);
 const enabled = process.env['FOCUSCAST_PREVIEW_SMOKE'] === '1';
+const catalogSmoke = process.env['FOCUSCAST_SMOKE_CATALOG'] === '1';
 const presetSmoke = process.env['FOCUSCAST_SMOKE_PRESETS'] === '1';
 const overlaySmoke = process.env['FOCUSCAST_SMOKE_OVERLAYS'] === '1';
 const exportSmoke = process.env['FOCUSCAST_SMOKE_EXPORT'] === '1';
@@ -28,12 +29,25 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
   const ffmpeg = process.env['FOCUSCAST_SMOKE_FFMPEG'] ?? (process.platform === 'win32'
     ? resolve('resources', 'ffmpeg', 'ffmpeg.exe') : 'ffmpeg');
   try {
-    if (exportSmoke) {
+    if (exportSmoke || catalogSmoke) {
       const binary = ffmpeg === 'ffmpeg' ? (await run('which', [ffmpeg])).stdout.trim() : resolve(ffmpeg);
       const dir_ = join(dir, 'resources', 'ffmpeg');
       await mkdir(dir_, { recursive: true });
       const bin = join(dir_, 'ffmpeg.exe');
       if (process.platform === 'win32') await copyFile(binary, bin); else await symlink(binary, bin);
+      if (catalogSmoke) {
+        const probe = process.env['FOCUSCAST_SMOKE_FFPROBE'] ?? (process.platform === 'win32'
+          ? resolve('resources', 'ffmpeg', 'ffprobe.exe') : (await run('which', ['ffprobe'])).stdout.trim());
+        const staged = join(dir_, 'ffprobe.exe');
+        if (process.platform === 'win32') await copyFile(probe, staged); else await symlink(probe, staged);
+        const recoveryMedia = join(dir, 'videos','FocusCast','Projects','2026-12-15 18.00.00 合成断录','media');
+        await mkdir(recoveryMedia, { recursive: true });
+        const part = join(recoveryMedia,'screen_00000.mp4');
+        await run(ffmpeg, ['-v','error','-nostdin','-f','lavfi','-i','testsrc2=size=128x96:rate=30','-t','1',
+          '-c:v','libx264','-movflags','+frag_keyframe+empty_moov',part]);
+        await copyFile(part, join(recoveryMedia,'screen_00001.mp4'));
+        await writeFile(join(recoveryMedia,'screen_00002.mp4'),'corrupt tail');
+      }
     }
     await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30',
       '-t', '6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '15', '-movflags', '+faststart', join(media, 'screen.mp4')]);
@@ -72,7 +86,7 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
       const child = spawn(electron, [...args, 'scripts/preview-smoke-app.cjs'], { env, windowsHide: true });
       let stdout = '';
       let stderr = '';
-      const timer = setTimeout(() => child.kill(), exportSmoke ? 90000 : 30000);
+      const timer = setTimeout(() => child.kill(), (exportSmoke || catalogSmoke || overlaySmoke || presetSmoke) ? 90000 : 30000);
       child.stdout.on('data', (b: Buffer) => { stdout += b.toString(); });
       child.stderr.on('data', (b: Buffer) => { stderr += b.toString(); });
       child.on('error', (err) => { clearTimeout(timer); reject(err); });
@@ -80,6 +94,7 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
     });
     expect(result.stdout, result.stderr).toContain('PREVIEW_E2E_PASS');
     expect(result.stdout, result.stderr).not.toContain('PREVIEW_E2E_FAIL');
+    if (catalogSmoke) expect(result.stdout, result.stderr).toContain('CATALOG_E2E_PASS');
     if (presetSmoke) expect(result.stdout, result.stderr).toContain('PRESETS_E2E_PASS');
     if (overlaySmoke) expect(result.stdout, result.stderr).toContain('OVERLAYS_E2E_PASS');
     if (exportSmoke) {

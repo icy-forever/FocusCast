@@ -3,6 +3,7 @@ import type { CaptureCapabilities } from '../shared/capture';
 import type { ProjectOpenSuccess } from '../shared/project';
 import { ProjectPreview } from './project/ProjectPreview';
 import { OpenProjectEntry } from './project/OpenProjectEntry';
+import { RecentProjects } from './project/RecentProjects';
 import { SourcePicker, type SourceSelection } from './record/SourcePicker';
 import { RecordingControls } from './record/RecordingControls';
 import './App.css';
@@ -150,6 +151,7 @@ export function App() {
       <RecordingControls selection={selected} captureReady={captureReady} onBusy={setRecording}
         onFinished={(project, notices) => { setRecording(false); setRecordNotices(notices); setOpened(project); }} />
 
+      {!recording && <RecentProjects onOpened={(project, notice) => { setRecordNotices(notice ? [notice] : []); setOpened(project); }} />}
       <footer className="home__footer">
         <div className="home__status" data-state={version.status} role="status">
           <span className="home__status-dot" aria-hidden="true" />
@@ -164,7 +166,6 @@ export function App() {
           <span className="home__caps-dot" aria-hidden="true" />
           <span>{capabilities.label}</span>
         </p>
-        {/* Unobtrusive entry; the recent projects list (task 4.5) will sit next to it. */}
         {!recording && <OpenProjectEntry onOpened={setOpened} />}
       </footer>
     </main>

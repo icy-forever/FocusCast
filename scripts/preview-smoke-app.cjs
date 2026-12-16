@@ -7,6 +7,7 @@ const root = process.cwd();
 const fixture = process.env.FOCUSCAST_PREVIEW_FIXTURE;
 if (!fixture) throw new Error('This harness requires a synthetic fixture directory');
 app.setPath('userData', path.join(fixture, 'userdata'));
+if (process.env.FOCUSCAST_SMOKE_CATALOG === '1') app.setPath('videos', path.join(fixture, 'videos'));
 dialog.showOpenDialog = async (_win, options) => ({ canceled: false, filePaths: [
   options?.properties?.includes('openFile') ? path.join(fixture, 'FocusCast-preset.json') : fixture,
 ] });
@@ -27,7 +28,7 @@ if (process.env.FOCUSCAST_SMOKE_EXPORT === '1') {
       return handler(event, index, bytes);
     } : handler);
 }
-if (process.env.FOCUSCAST_SMOKE_EXPORT === '1') app.getAppPath = () => fixture;
+if (process.env.FOCUSCAST_SMOKE_EXPORT === '1' || process.env.FOCUSCAST_SMOKE_CATALOG === '1') app.getAppPath = () => fixture;
 desktopCapturer.getSources = async () => [];
 let firstWindow = true;
 app.on('browser-window-created', async (_event, window) => {
@@ -69,6 +70,20 @@ app.on('browser-window-created', async (_event, window) => {
     };
     try {
       await evalIn(`(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function(t, a) { return get.call(this, t, t === "webgl2" ? {...a,preserveDrawingBuffer:true} : a); }; })()`);
+      if (process.env.FOCUSCAST_SMOKE_CATALOG === '1') {
+        const recover = "Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='恢复屏幕画面')";
+        await probe(`Boolean(${recover})`);
+        await evalIn(`${recover}.click()`);
+        await probe("document.querySelector('video')?.readyState >= 2 && document.body.innerText.includes('已恢复屏幕画面')", 10000);
+        await evalIn("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='返回首页').click()");
+        await probe("document.querySelector('.recent-projects__card')?.textContent.includes('合成断录')");
+        await probe("document.querySelector('.recent-projects__card img')?.naturalWidth > 0");
+        await evalIn("document.querySelector('.recent-projects__card').click()");
+        await probe("document.querySelector('video')?.readyState >= 2");
+        await evalIn("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='返回首页').click()");
+        await probe("Boolean(document.querySelector('.home'))");
+        console.log('CATALOG_E2E_PASS');
+      }
       await probe(`!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('打开工程'))`);
       await evalIn(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('打开工程')).click()`);
       await probe(`document.querySelector("video")?.readyState >= 2 && document.querySelector("canvas").width >= 1000`);
