@@ -151,6 +151,7 @@ export function createExportService(deps: ExportDeps) {
 
   async function run(work: Job, projectId: string, snapshot: ProjectModel, destination: string): Promise<void> {
     const signal = work.abort.signal;
+    let result: ExportStatus | undefined;
     try {
       const folder = dirname(destination);
       const expected = estimateExportBytes(work.options, work.plan);
@@ -217,19 +218,23 @@ export function createExportService(deps: ExportDeps) {
       if (!file.isFile() || !file.size) throw new Error('编码结果为空。');
       await deliverSafely(out, destination);
       lastOut = destination;
-      state = { phase: 'done', progress: 1, bytes: file.size, path: destination };
+      result = { phase: 'done', progress: 1, bytes: file.size, path: destination };
     } catch (error) {
-      if (signal.aborted) state = { phase: 'cancelled', progress: 0 };
+      if (signal.aborted) result = { phase: 'cancelled', progress: 0 };
       else {
         deps.onExportError?.(error);
-        state = { phase: 'error', progress: 0, message: (error as NodeJS.ErrnoException).code === 'EEXIST'
+        result = { phase: 'error', progress: 0, message: (error as NodeJS.ErrnoException).code === 'EEXIST'
           ? '文件已经存在。请选择新的文件名。' : error instanceof Error ? error.message : '导出未完成。' };
       }
     } finally {
       stop(work);
       await work.encoder?.exit.catch(() => undefined);
       if (work.temp) await rm(work.temp, { recursive: true, force: true }).catch(() => undefined);
-      if (job === work) job = undefined;
+      // Only expose a terminal state once a new start can actually be accepted.
+      if (job === work) {
+        job = undefined;
+        if (result) state = result;
+      }
     }
   }
 
@@ -269,7 +274,7 @@ export function createExportService(deps: ExportDeps) {
       if (job) {
         const work = job;
         stop(work);
-        state = { phase: 'cancelled', progress: 0 };
+        await work.run;
       }
       return state;
     },
