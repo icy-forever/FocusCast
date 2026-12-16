@@ -20,6 +20,7 @@
 
 import { createHash } from 'node:crypto';
 import { resolveDevServerOrigin } from './networkPolicy';
+import { PREVIEW_MEDIA_ORIGIN } from '../../shared/preview';
 
 export interface CspOptions {
   /** Vite dev server origin. Only set when serving in development. */
@@ -38,7 +39,7 @@ export function buildContentSecurityPolicy(options: CspOptions = {}): string {
     ['script-src', ["'self'", ...hashes]],
     ['style-src', devOrigin ? ["'self'", "'unsafe-inline'"] : ["'self'"]],
     ['img-src', ["'self'", 'data:', 'blob:']],
-    ['media-src', ["'self'", 'blob:']],
+    ['media-src', ["'self'", 'blob:', PREVIEW_MEDIA_ORIGIN]],
     ['connect-src', devOrigin && devSocket ? ["'self'", devOrigin, devSocket] : ["'self'"]],
     ['object-src', ["'none'"]],
     ['base-uri', ["'none'"]],

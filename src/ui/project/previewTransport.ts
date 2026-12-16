@@ -1,0 +1,270 @@
+import type { TimeMapper } from '../../domain/timeMapper';
+import type { PreviewSound } from './previewAudio';
+
+export type SourceAction =
+  | { readonly type: 'frame'; readonly output: number; readonly speed: number }
+  | { readonly type: 'seek'; readonly source: number }
+  | { readonly type: 'end' };
+
+/** Handle a decoder time, including when a callback falls inside (or crosses over) a cut. */
+export function sourceAction(mapper: TimeMapper, source: number): SourceAction {
+  if (source >= mapper.duration || mapper.totalOutput() === 0) return { type: 'end' };
+  const output = mapper.toOutput(source);
+  if (output !== null) return { type: 'frame', output, speed: mapper.speedAt(source) };
+  const pieces = mapper.pieces();
+  let lo = 0;
+  let hi = pieces.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (pieces[mid]!.sourceStart <= source) lo = mid + 1;
+    else hi = mid;
+  }
+  const next = pieces[lo];
+  return next ? { type: 'seek', source: next.sourceStart } : { type: 'end' };
+}
+
+/** The end playhead must show the last kept frame, not the far side of a trailing cut. */
+export function seekSource(mapper: TimeMapper, output: number): number {
+  if (output < mapper.totalOutput()) return mapper.toSource(output);
+  const piece = mapper.pieces().at(-1);
+  return piece ? piece.sourceEnd - Math.min(1e-6, (piece.sourceEnd - piece.sourceStart) / 2) : 0;
+}
+
+interface AudioTrack {
+  readonly media: HTMLAudioElement;
+  readonly muted: boolean;
+}
+
+interface DriverOptions {
+  readonly video: HTMLVideoElement;
+  readonly audio: readonly AudioTrack[];
+  readonly time: TimeMapper;
+  readonly sound: PreviewSound;
+  readonly draw: (source: number, shortEdge: number) => void;
+  readonly onTime: (output: number) => void;
+  readonly onPlayback: (playing: boolean) => void;
+  readonly onError: (message: string) => void;
+  readonly onQuality: (shortEdge: number) => void;
+}
+
+const DEFAULT_SHORT_EDGE = 1080;
+const TIERS = [DEFAULT_SHORT_EDGE, 720, 480] as const;
+const EPS = 1e-6;
+const HAVE_CURRENT_DATA = 2;
+
+export interface PreviewTransport {
+  play(): void;
+  pause(): void;
+  seek(output: number): void;
+  dispose(): void;
+}
+
+/**
+ * The screen decoder is the playback clock, not elapsed wall time. A source seek jumps to the
+ * next kept piece. Delayed frames from a prior seek are not rendered. Separate audio tracks
+ * follow the same Source_Time and playback rate; they pause while video is waiting or seeking.
+ */
+export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
+  const { video, audio, time } = opts;
+  const total = time.totalOutput();
+  let output = 0;
+  let wantsPlay = false;
+  let pendingSource: number | undefined;
+  let generation = 0;
+  let disposed = false;
+  let cancelFrame: (() => void) | undefined;
+  let seekFrame = 0;
+  let quality = 0;
+  let slowFrames = 0;
+  let lastSource = -1;
+  let buffering = false;
+  let endRequested = false;
+  let seekFloor = 0;
+
+  function cancel(): void {
+    cancelFrame?.();
+    cancelFrame = undefined;
+  }
+
+  const pauseAudio = () => {
+    for (const { media } of audio) media.pause();
+    opts.sound.reset();
+  };
+  function syncAudio(source: number, speed: number, force = false): void {
+    for (const { media, muted } of audio) {
+      if (media.readyState < 1) continue;
+      const running = wantsPlay && !buffering && !video.paused && !video.seeking && pendingSource === undefined;
+      if (muted || (Number.isFinite(media.duration) && source >= media.duration)) {
+        media.pause();
+        continue;
+      }
+      media.playbackRate = speed;
+      if (force || Math.abs(media.currentTime - source) > 0.04) {
+        if (Math.abs(media.currentTime - source) > EPS) media.currentTime = source;
+      }
+      if (running && media.paused) void media.play().catch(() => undefined);
+      else if (!running) media.pause();
+    }
+  }
+
+  function pause(): void {
+    wantsPlay = false;
+    video.pause();
+    pauseAudio();
+    cancel();
+    opts.onPlayback(false);
+  }
+
+  function paint(source: number): void {
+    if (
+      disposed || video.seeking || video.readyState < HAVE_CURRENT_DATA ||
+      !Number.isFinite(source) || source < 0 || (pendingSource !== undefined && Math.abs(source - pendingSource) > EPS)
+    ) return;
+    const action = sourceAction(time, source);
+    if (action.type === 'seek') {
+      seekSourceTime(action.source);
+      return;
+    }
+    if (action.type === 'end') {
+      pause();
+      output = total;
+      opts.onTime(total);
+      return;
+    }
+    if (video.playbackRate !== action.speed) video.playbackRate = action.speed;
+    const start = performance.now();
+    opts.draw(source, TIERS[quality]!);
+    const spent = performance.now() - start;
+    if (wantsPlay) {
+      slowFrames = spent > 30 ? slowFrames + 1 : Math.max(slowFrames - 1, 0);
+      if (slowFrames >= 8 && quality < TIERS.length - 1) {
+        quality++;
+        slowFrames = 0;
+        opts.onQuality(TIERS[quality]!);
+      }
+    }
+    syncAudio(source, action.speed);
+    output = endRequested ? total : action.output;
+    if (wantsPlay && !video.paused && !buffering) opts.sound.tick(action.output);
+    opts.onTime(output);
+    lastSource = source;
+  }
+
+  function frames(): void {
+    cancel();
+    if (!wantsPlay || disposed || video.seeking || pendingSource !== undefined) return;
+    const expected = generation;
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      const id = video.requestVideoFrameCallback((_now, metadata) => {
+        cancelFrame = undefined;
+        if (disposed || expected !== generation) return;
+        // The presented frame's Source_Time drives camera/overlays. No extrapolation in cut gaps.
+        if (metadata.mediaTime >= seekFloor - 0.05) paint(Math.max(seekFloor, metadata.mediaTime));
+        frames();
+      });
+      cancelFrame = () => video.cancelVideoFrameCallback(id);
+    } else {
+      const id = requestAnimationFrame(() => {
+        cancelFrame = undefined;
+        if (disposed || expected !== generation) return;
+        if (video.currentTime !== lastSource) paint(video.currentTime);
+        frames();
+      });
+      cancelFrame = () => cancelAnimationFrame(id);
+    }
+  }
+
+  function resume(): void {
+    if (!wantsPlay || disposed || pendingSource !== undefined) return;
+    const expected = generation;
+    void video.play().then(() => {
+      if (disposed || expected !== generation || !wantsPlay) return;
+      frames();
+    }, () => {
+      if (disposed || expected !== generation || !wantsPlay) return;
+      pause();
+      opts.onError('无法播放此视频，请检查媒体格式和编码。');
+    });
+  }
+
+  function completeSeek(): void {
+    if (disposed || video.seeking || video.readyState < HAVE_CURRENT_DATA) return;
+    const expected = pendingSource;
+    if (expected !== undefined && Math.abs(video.currentTime - expected) > 0.05) return;
+    pendingSource = undefined;
+    buffering = false;
+    paint(video.currentTime);
+    syncAudio(video.currentTime, time.speedAt(video.currentTime), true);
+    resume();
+  }
+
+  function seekSourceTime(source: number): void {
+    generation++;
+    cancel();
+    pauseAudio();
+    seekFloor = source;
+    pendingSource = Number.isFinite(video.duration)
+      ? Math.min(source, Math.max(0, video.duration - EPS)) : source;
+    if (video.readyState < 1) return; // loadedmetadata applies the newest pending seek.
+    if (Math.abs(video.currentTime - pendingSource) > EPS) video.currentTime = pendingSource;
+    else if (!video.seeking) completeSeek();
+  }
+
+  const onMetadata = () => seekSourceTime(pendingSource ?? seekSource(time, output));
+  const onReady = () => completeSeek();
+  const onWaiting = () => { buffering = true; pauseAudio(); };
+  const onPlaying = () => {
+    buffering = false;
+    frames();
+  };
+  const onEnded = () => {
+    pause();
+    output = total;
+    opts.onTime(total);
+  };
+  const onError = () => {
+    pause();
+    opts.onError('无法解码工程的屏幕视频。请确认文件存在且当前平台支持其编码。');
+  };
+
+  const listeners: Array<[string, () => void]> = [
+    ['loadedmetadata', onMetadata], ['loadeddata', onReady], ['seeked', onReady],
+    ['waiting', onWaiting], ['playing', onPlaying], ['ended', onEnded], ['error', onError],
+  ];
+  for (const [name, fn] of listeners) video.addEventListener(name, fn);
+  if (video.readyState >= 1) onMetadata();
+
+  return {
+    play() {
+      if (disposed || wantsPlay || total === 0) return;
+      const restart = endRequested || output >= total - EPS || video.ended;
+      endRequested = false;
+      wantsPlay = true;
+      opts.sound.enable();
+      opts.onPlayback(true);
+      if (restart) seekSourceTime(time.toSource(0));
+      else resume();
+    },
+    pause,
+    seek(outputTime) {
+      if (disposed || !Number.isFinite(outputTime) || total === 0) return;
+      output = Math.max(0, Math.min(outputTime, total));
+      endRequested = output === total;
+      opts.onTime(output);
+      // Coalesce drag bursts; only the latest seek gets sent to the decoder.
+      cancelAnimationFrame(seekFrame);
+      cancel();
+      pauseAudio();
+      seekFrame = requestAnimationFrame(() => seekSourceTime(seekSource(time, output)));
+    },
+    dispose() {
+      disposed = true;
+      generation++;
+      cancelAnimationFrame(seekFrame);
+      cancel();
+      for (const [name, fn] of listeners) video.removeEventListener(name, fn);
+      video.pause();
+      pauseAudio();
+    },
+  };
+}

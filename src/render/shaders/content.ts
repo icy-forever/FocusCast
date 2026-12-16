@@ -24,6 +24,8 @@ uniform vec4 u_uvBounds;      // crop rect in frame UV: u0, v0, u1, v1
 uniform float u_lod;
 uniform int u_bicubic;
 uniform float u_hairline;
+uniform vec3 u_blur;           // pan UV xy, fractional zoom during exposure
+uniform vec2 u_blurCenter;
 out vec4 outColor;
 
 float roundedRectSdf(vec2 p, vec2 halfSize, float r) {
@@ -71,7 +73,19 @@ void main() {
   float d = roundedRectSdf(p - u_clip.xy, u_clip.zw, u_radius);
   float coverage = clamp(0.5 - d, 0.0, 1.0);
   if (coverage <= 0.0) discard;
-  vec3 c = u_hasFrame == 1 ? sampleFrame(p * u_uvMap.xy + u_uvMap.zw) : u_placeholder;
+  vec2 uv = p * u_uvMap.xy + u_uvMap.zw;
+  vec3 c = u_hasFrame == 1 ? sampleFrame(uv) : u_placeholder;
+  if (u_hasFrame == 1 && dot(u_blur, u_blur) > 0.0) {
+    vec2 maxTravel = abs(u_uvMap.xy) * 24.0;
+    vec2 motion = clamp(u_blur.xy - (uv - u_blurCenter) * u_blur.z, -maxTravel, maxTravel);
+    if (any(greaterThan(abs(motion), abs(u_uvMap.xy) * 0.4))) {
+      vec2 texel = 0.5 / vec2(textureSize(u_frame, int(u_lod)));
+      vec2 lo = u_uvBounds.xy + texel;
+      vec2 hi = u_uvBounds.zw - texel;
+      c = 0.4 * c + 0.18 * (tap(uv + 0.25 * motion, lo, hi) + tap(uv - 0.25 * motion, lo, hi))
+          + 0.12 * (tap(uv + 0.5 * motion, lo, hi) + tap(uv - 0.5 * motion, lo, hi));
+    }
+  }
   // Innermost output pixel of the edge: coverage minus the coverage of the rect inset by 1 px.
   float band = coverage - clamp(-0.5 - d, 0.0, 1.0);
   c = mix(c, vec3(1.0), u_hairline * band);

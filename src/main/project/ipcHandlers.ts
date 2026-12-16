@@ -10,8 +10,10 @@ import type { ProjectModel } from '../../domain/model';
 import type { InvokeHandlerMap } from '../../shared/ipc';
 import { MEDIA_KEYS, type MediaKey } from '../../shared/project';
 import type { ProjectStore } from './store';
+import { loadProjectPreview } from './previewMedia';
 
 export type ProjectInvokeChannel =
+  | 'project:preview'
   | 'project:update'
   | 'project:flush'
   | 'project:close'
@@ -25,7 +27,7 @@ export type ProjectInvokeChannel =
 /** The store methods reachable from the renderer. */
 export type ProjectIpcStore = Pick<
   ProjectStore,
-  'update' | 'flush' | 'close' | 'open' | 'allowDir' | 'relinkMedia' | 'dropMissingTrack' | 'finishOpen' | 'cancelOpen'
+  'resolveMedia' | 'update' | 'flush' | 'close' | 'open' | 'allowDir' | 'relinkMedia' | 'dropMissingTrack' | 'finishOpen' | 'cancelOpen'
 >;
 
 /** Native dialogs shown by the main process, parented to the calling window. */
@@ -71,6 +73,10 @@ export function createProjectInvokeHandlers<E>(
   dialogs: ProjectDialogs<E>,
 ): Pick<InvokeHandlerMap<E>, ProjectInvokeChannel> {
   return {
+    'project:preview': {
+      parseArgs: (args) => parseArgsWith(ProjectIdArgsSchema, args),
+      handle: (_event, projectId) => loadProjectPreview(projectId, (id, key) => store.resolveMedia(id, key)),
+    },
     'project:update': {
       parseArgs: (args) => {
         const [projectId, project] = parseArgsWith(UpdateArgsSchema, args);

@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, desktopCapturer, ipcMain, screen, session, shell } from 'electron';
+import { app, BrowserWindow, desktopCapturer, ipcMain, protocol, screen, session, shell } from 'electron';
 import { registerInvokeHandlers } from '../shared/ipc';
+import { PREVIEW_MEDIA_SCHEME } from '../shared/preview';
 import {
   createCapabilitiesCache,
   probeCaptureCapabilities,
@@ -13,6 +14,7 @@ import { createRegionPicker } from './capture/regionPicker';
 import { listSources } from './capture/sources';
 import { createInvokeHandlers } from './ipc/handlers';
 import { createProjectDialogs } from './project/dialogs';
+import { createPreviewMediaHandler } from './project/previewMedia';
 import { flushProjectsBeforeQuit } from './project/flushOnQuit';
 import { createProjectStore, defaultProjectsRoot } from './project/store';
 import {
@@ -40,6 +42,9 @@ const PRELOAD_PATH = join(__dirname, '../preload/index.js');
 
 // Sandbox every renderer, including any created later by dependencies.
 app.enableSandbox();
+protocol.registerSchemesAsPrivileged([
+  { scheme: PREVIEW_MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true, corsEnabled: true } },
+]);
 installWebContentsGuards(entryUrl);
 
 // FFmpeg filters and input hook self-check. Runs once; IPC callers share the cached result.
@@ -73,7 +78,7 @@ function createMainWindow(): BrowserWindow {
 }
 
 void app.whenReady().then(() => {
-  installNetworkGuardForAllSessions(session.defaultSession, { devServerOrigin });
+  installNetworkGuardForAllSessions(session.defaultSession, { devServerOrigin, appSchemes: [PREVIEW_MEDIA_SCHEME] });
   installMediaPermissionHandlers(session.defaultSession, entryUrl);
   // Hidden recorder window for system audio, microphone and webcam (task 3.5).
   const avCapture = createAvCapture({
@@ -102,6 +107,7 @@ void app.whenReady().then(() => {
       console.error('[project] writing project.json failed', projectId, error);
     },
   });
+  protocol.handle(PREVIEW_MEDIA_SCHEME, createPreviewMediaHandler((id, key) => projectStore.resolveMedia(id, key)));
   const projectDialogs = createProjectDialogs(projectsRoot);
   flushProjectsBeforeQuit(app, projectStore);
   registerInvokeHandlers(

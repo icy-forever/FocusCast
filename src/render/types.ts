@@ -4,6 +4,8 @@
  * fields here (cursor, click effects, motion blur, spotlight, webcam, annotations, keystrokes).
  */
 import type { Viewport } from '../domain/camera/types';
+import type { CameraVelocity } from '../domain/camera/trajectory';
+import type { PointerDrawStates } from '../domain/pointerEffects';
 import type { Layout, Size } from '../domain/layout';
 import type { Crop, DeepReadonly, Style } from '../domain/model';
 
@@ -24,6 +26,9 @@ export interface FrameContext {
   /** Captured frame size before crop (`ProjectModel.sourceFrame`). */
   readonly sourceFrame: Readonly<Size>;
   readonly quality: RenderQuality;
+  readonly cameraVelocity?: CameraVelocity;
+  readonly playbackSpeed?: number;
+  readonly pointer?: PointerDrawStates;
 }
 
 export interface Compositor {

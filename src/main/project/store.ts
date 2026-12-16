@@ -49,7 +49,7 @@ import {
   type ProjectPaths,
   type ProjectRefs,
 } from './layout';
-import { acceptedExtension, findMissingMedia, freeRelinkRef, isExistingFile, setMediaRef } from './media';
+import { acceptedExtension, findMissingMedia, freeRelinkRef, getMediaRef, isExistingFile, setMediaRef } from './media';
 
 // ---------------------------------------------------------------------------------------------
 // File system seam
@@ -177,6 +177,8 @@ export interface ProjectStore {
   close(projectId: string): Promise<ProjectSaveResult>;
   getDir(projectId: string): string | undefined;
   getPaths(projectId: string): ProjectPaths | undefined;
+  /** Resolve a previously opened/finalized local media reference for main-process use. */
+  resolveMedia(projectId: string, key: MediaKey): Promise<string | undefined>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -189,6 +191,7 @@ interface Entry {
   readonly key: string;
   readonly scheduler: AutosaveScheduler<ProjectModel>;
   finalized: boolean;
+  mediaRefs?: Readonly<Partial<Record<MediaKey, string>>>;
 }
 
 /** A valid project read from disk, on its way to being opened. */
@@ -341,6 +344,15 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
     return entry;
   };
 
+  function rememberMedia(entry: Entry, project: ProjectModel): void {
+    const refs: Partial<Record<MediaKey, string>> = {};
+    for (const key of ['screen', 'audioSystem', 'audioMic', 'webcam', 'inputLog'] as const) {
+      const ref = getMediaRef(project, key);
+      if (ref !== undefined) refs[key] = ref;
+    }
+    entry.mediaRefs = Object.freeze(refs);
+  }
+
   const forget = (entry: Entry): void => {
     entries.delete(entry.id);
     entriesByKey.delete(entry.key);
@@ -436,6 +448,7 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
     }
 
     const entry = entriesByKey.get(candidate.key) ?? register(candidate.dir, true);
+    rememberMedia(entry, candidate.project);
     return {
       ok: true,
       projectId: entry.id,
@@ -543,7 +556,10 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
     async finalize(projectId, project) {
       const result = await save(projectId, project);
       const entry = entries.get(projectId);
-      if (result.ok && entry !== undefined) entry.finalized = true;
+      if (result.ok && entry !== undefined) {
+        entry.finalized = true;
+        rememberMedia(entry, project);
+      }
       return result;
     },
 
@@ -745,6 +761,23 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
 
     getDir(projectId) {
       return entries.get(projectId)?.dir;
+    },
+
+    async resolveMedia(projectId, key) {
+      const entry = entries.get(projectId);
+      const ref = entry?.mediaRefs?.[key];
+      if (!entry?.finalized || ref === undefined || ref.length === 0) return;
+      // Never follow a network share or symlink out of the opened project.
+      if (process.platform === 'win32' && entry.dir.startsWith('\\\\')) return;
+      try {
+        const target = await fs.realpath(resolveProjectRef(entry.dir, ref));
+        if (!isPathInside(entry.dir, target) || !acceptedExtension(key, target) ||
+            !await isExistingFile(fs, target) || entries.get(projectId) !== entry ||
+            entry.mediaRefs?.[key] !== ref) return;
+        return target;
+      } catch {
+        return undefined;
+      }
     },
 
     getPaths(projectId) {
