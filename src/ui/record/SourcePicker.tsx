@@ -146,6 +146,7 @@ function SourceCard({ source, selected, tabbable, onSelect }: SourceCardProps) {
           )}
         </span>
         <span className="sp-card__name">{source.name}</span>
+        {selected && <span className="sp-card__selected" aria-hidden="true">已选</span>}
       </span>
       {meta && <span className="sp-card__meta tnum">{meta}</span>}
     </button>

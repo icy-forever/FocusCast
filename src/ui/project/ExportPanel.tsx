@@ -43,9 +43,9 @@ export function ExportPanel({ projectId, duration, beforeStart }: { readonly pro
     } finally { setChoosing(false); }
   }
 
-  return <details className="timeline export-panel">
+  return <details className="export-panel">
     <summary>导出成片</summary>
-    <div className="timeline__actions">
+    <div className="timeline__actions export-panel__choices">
       <label>格式 <select aria-label="导出格式" value={format} onChange={(e) => setFormat(e.currentTarget.value === 'gif' ? 'gif' : 'mp4')}>
         <option value="mp4">MP4</option><option value="gif">GIF</option>
       </select></label>
@@ -59,14 +59,16 @@ export function ExportPanel({ projectId, duration, beforeStart }: { readonly pro
         <label>画质 <select value={quality} onChange={(e) => setQuality(e.currentTarget.value as MP4['quality'])}>
           <option value="standard">标准</option><option value="high">高</option><option value="veryhigh">极高</option>
         </select></label>
-        <label><input type="checkbox" checked={muteSpeed} onChange={(e) => setMuteSpeed(e.currentTarget.checked)} />变速段静音</label>
+        <label className="export-panel__flag"><input type="checkbox" checked={muteSpeed} onChange={(e) => setMuteSpeed(e.currentTarget.checked)} />变速段静音</label>
       </> : <>
         <label>宽度 <input type="number" min={320} max={1920} value={width} onChange={(e) => setWidth(e.currentTarget.valueAsNumber || 320)} /></label>
         <label>帧率 <select value={gifFps} onChange={(e) => setGifFps(Number(e.currentTarget.value) as GIF['fps'])}>
           {[10, 15, 20, 25].map((n) => <option value={n} key={n}>{n} fps</option>)}
         </select></label>
       </>}
-      <button type="button" onClick={() => void start()} disabled={busy || choosing || duration <= 0}>{choosing ? '准备中…' : '保存导出…'}</button>
+    </div>
+    <div className="export-panel__actions">
+      <button className="export-panel__save" type="button" onClick={() => void start()} disabled={busy || choosing || duration <= 0}>{choosing ? '准备中…' : '保存导出…'}</button>
       {busy && <button type="button" onClick={() => void window.api.invoke('export:cancel').then(setStatus)}>取消导出</button>}
     </div>
     {format === 'gif' && width * width * 0.16 * gifFps * duration > 50_000_000 &&

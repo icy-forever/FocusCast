@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, protocol, screen, session, shell } from 'electron';
 import { registerInvokeHandlers } from '../shared/ipc';
+import { BRAND } from '../shared/brand';
 import { PREVIEW_MEDIA_SCHEME } from '../shared/preview';
 import {
   createCapabilitiesCache,
@@ -34,9 +35,6 @@ import { createDiagnostics } from './security/diagnostics';
 import { installMediaPermissionHandlers } from './security/mediaPermissions';
 import { resolveDevServerOrigin } from './security/networkPolicy';
 import { secureWebPreferences } from './security/webPreferences';
-
-/** Window background, matches `--bg-0` so there is no white flash before first paint. */
-const WINDOW_BACKGROUND = '#0B0B0F';
 
 // electron-vite sets ELECTRON_RENDERER_URL when running `electron-vite dev`. It is ignored in
 // packaged builds and must point at a loopback origin to be honoured.
@@ -81,8 +79,8 @@ function createMainWindow(): BrowserWindow {
     minWidth: 960,
     minHeight: 600,
     show: false,
-    title: 'FocusCast',
-    backgroundColor: WINDOW_BACKGROUND,
+    title: BRAND.name,
+    backgroundColor: BRAND.windowBackground,
     autoHideMenuBar: true,
     webPreferences: secureWebPreferences(PRELOAD_PATH),
   });

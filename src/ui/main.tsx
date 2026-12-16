@@ -3,8 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { parseRegionPickerHash } from '../shared/regionPickerRoute';
 import { isRecorderHash } from '../shared/avCapture';
 import { EXPORT_WORKER_HASH } from '../shared/export';
+import { BRAND } from '../shared/brand';
 import './theme/tokens.css';
 import './theme/base.css';
+import './theme/bench.css';
 import { App } from './App';
 import { RegionPicker } from './record/RegionPicker';
 import { RecordingControlsOverlay } from './record/RecordingControls';
@@ -21,6 +23,7 @@ if (!container) {
 }
 
 // The region picker overlay window loads this same document with a `#/region-picker` hash.
+document.title = BRAND.name;
 const regionPicker = parseRegionPickerHash(window.location.hash);
 if (regionPicker) {
   document.documentElement.dataset['route'] = 'region-picker';

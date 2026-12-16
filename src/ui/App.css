@@ -1,224 +1,69 @@
-/* Placeholder home screen. Everything reads from theme/tokens.css. */
-
+/* Capture desk: quiet hardware-like chrome, with source and project images the brightest surfaces. */
 .home {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  /* hero, source picker, footer */
-  grid-template-rows: auto 1fr auto;
-  justify-items: center;
-  align-items: start;
-  gap: var(--s-8);
   height: 100%;
-  padding: var(--s-8) var(--s-6) var(--s-6);
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: auto;
   scrollbar-gutter: stable;
+  background: var(--bg-0);
 }
-
-/* Atmosphere: a faint accent bloom behind the mark over a dot grid that fades out at the edges,
-   like an empty editing canvas. */
-.home__backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  /* Centered on the mark, which now sits at the top above the source picker. */
-  background: radial-gradient(520px 320px at 50% 96px, var(--accent-soft), transparent 70%);
-  opacity: 0.55;
+.home__body { width: min(100%, 1336px); margin-inline: auto; padding: 32px clamp(18px, 4vw, 52px) 24px; }
+.home__intro { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 21px; }
+.home__intro h1 { font-size: clamp(28px, 3vw, 42px); line-height: 1.14; font-weight: 660; letter-spacing: -.035em; }
+.home__intro p { margin-top: 7px; color: var(--fg-1); }
+.home__status, .home__caps { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 11px; }
+.home__status, .home__caps { color: var(--fg-1); }
+.home__status { padding: 5px 8px; white-space: nowrap; }
+.home__status-dot, .home__caps-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--fg-2); }
+.home__status[data-state='ready'] .home__status-dot, .home__caps[data-tone='ok'] .home__caps-dot { background: var(--ok); }
+.home__status[data-state='error'] .home__status-dot, .home__caps[data-tone='warn'] .home__caps-dot { background: var(--warn); }
+.home__caps { align-items: start; }
+.home__caps-dot { margin-top: .48em; }
+.home__desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(235px, 306px);
+  align-items: start;
+  gap: 14px;
 }
-
-.home__backdrop::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(var(--line-strong) 1px, transparent 1px);
-  background-size: var(--s-6) var(--s-6);
-  background-position: center;
-  mask-image: radial-gradient(ellipse 50% 220px at 50% 96px, #000 0%, transparent 75%);
-}
-
-.home__hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-2);
-  text-align: center;
-}
-
-/* Mark */
-
-.home__mark {
-  width: 64px;
-  height: 64px;
-  margin-bottom: var(--s-4);
-  overflow: visible;
-}
-
-.home__mark-frame {
-  fill: none;
-  stroke: var(--fg-1);
-  stroke-width: 2;
-  stroke-linecap: round;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: mark-frame-settle calc(var(--dur-slow) * 2) var(--ease-spring) both;
-}
-
-.home__mark-halo {
-  fill: var(--accent-soft);
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: mark-dot-in calc(var(--dur-slow) * 2) var(--ease-out) both;
-  animation-delay: var(--dur-base);
-}
-
-.home__mark-dot {
-  fill: var(--accent);
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: mark-dot-in var(--dur-slow) var(--ease-spring) both;
-  animation-delay: var(--dur-base);
-}
-
-@keyframes mark-frame-settle {
-  from {
-    opacity: 0;
-    transform: scale(1.35);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes mark-dot-in {
-  from {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* Text */
-
-.home__title {
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  color: var(--fg-0);
-  animation: rise calc(var(--dur-slow) * 1.5) var(--ease-out) both;
-  animation-delay: var(--dur-slow);
-}
-
-.home__tagline {
-  max-width: 36ch;
-  color: var(--fg-1);
-  animation: rise calc(var(--dur-slow) * 1.5) var(--ease-out) both;
-  animation-delay: calc(var(--dur-slow) + var(--dur-fast));
-}
-
-/* Footer: version chip with the capture self-check line under it */
-
-.recent-projects { margin: 1rem 0; text-align: left; width: min(100%, 980px); }
-.recent-projects h2 { font-size: 1.08rem; margin: 0 0 .5rem; }
-.recent-projects__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; max-height: 235px; overflow: auto; }
-.recent-projects__card { display: grid; gap: .3rem; min-width: 0; text-align: left; }
-.recent-projects__card img, .recent-projects__placeholder { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #191725; color: #bf9eeb; display: grid; place-items: center; }
-.recent-projects__card strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recent-projects__card small, .recent-projects__recover small { color: #bab3ca; }
-.recent-projects__recover { border: 1px solid #604b76; background: #22182c; border-radius: .65rem; padding: .7rem; margin-bottom: .7rem; }
-.recent-projects__recover p { margin: .2rem 0; }
-.recent-projects__recover-row { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .65rem; margin-top: .35rem; }
-
-.home__footer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-2);
-  align-self: end;
-}
-
-/* Version / IPC status chip */
-
-.home__status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  padding: var(--s-1) var(--s-3);
-  border-radius: 999px;
+.home__module {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
   background: var(--bg-1);
-  box-shadow: 0 0 0 1px var(--line);
-  color: var(--fg-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  animation: rise calc(var(--dur-slow) * 1.5) var(--ease-out) both;
-  animation-delay: calc(var(--dur-slow) * 2);
+  box-shadow: var(--shadow-inset);
 }
-
-.home__status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--fg-2);
-  transition:
-    background-color var(--dur-base) var(--ease-out),
-    box-shadow var(--dur-base) var(--ease-out);
+.home__module h2 { margin-bottom: 12px; font-size: 1rem; font-weight: 640; }
+.home__module-label { display: flex; align-items: baseline; gap: 10px; }
+.home__module-meta { color: var(--fg-2); margin-left: auto; font-size: 11px; }
+.home__source .sp { max-width: none; }
+.home__source .sp-panel { min-height: 185px; }
+.home__settings .recording-controls { width: auto; border: 0; padding: 0; background: transparent; }
+.home__settings .recording-controls__settings { justify-content: start; }
+.home__settings .recording-controls__primary { width: 100%; }
+.home__settings .recording-controls__devices { margin-top: .45rem; }
+.home__footer { margin-top: 18px; padding: 14px 1px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 16px; }
+.home__footer p:last-child { color: var(--fg-2); font-size: 11px; }
+.recent-projects { margin-top: 24px; min-width: 0; }
+.recent-projects h2 { font-size: 1.08rem; margin: 0 0 10px; }
+.recent-projects__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 9px; }
+.recent-projects__card {
+  display: grid; gap: 5px; min-width: 0; text-align: left; padding: 7px;
+  color: var(--fg-0); background: var(--bg-1); border: 1px solid var(--line);
+  border-radius: var(--r-md); cursor: pointer;
 }
-
-.home__status[data-state='ready'] .home__status-dot {
-  background: var(--ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent);
+.recent-projects__card:hover { border-color: var(--line-strong); background: var(--bg-2); }
+.recent-projects__card img, .recent-projects__placeholder {
+  width: 100%; aspect-ratio: 16/9; object-fit: cover; color: var(--fg-2); background: var(--mat);
+  display: grid; place-items: center; border-radius: var(--r-sm);
 }
-
-.home__status[data-state='error'] .home__status-dot {
-  background: var(--warn);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 18%, transparent);
-}
-
-/* Capture self-check line (dev aid): quieter than the chip, no surface of its own. */
-
-.home__caps {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  max-width: 72ch;
-  color: var(--fg-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  text-align: center;
-  animation: rise calc(var(--dur-slow) * 1.5) var(--ease-out) both;
-  animation-delay: calc(var(--dur-slow) * 2 + var(--dur-fast));
-}
-
-.home__caps-dot {
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--fg-2);
-  transition: background-color var(--dur-base) var(--ease-out);
-}
-
-.home__caps[data-tone='ok'] .home__caps-dot {
-  background: var(--ok);
-}
-
-.home__caps[data-tone='warn'] .home__caps-dot {
-  background: var(--warn);
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+.recent-projects__card strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 2px; }
+.recent-projects__card small, .recent-projects__recover small { color: var(--fg-1); padding-inline: 2px; font-variant-numeric: tabular-nums; }
+.recent-projects__recover { border: 1px solid var(--warn-line); background: var(--warn-soft); border-radius: var(--r-md); padding: 13px; margin-bottom: 12px; }
+.recent-projects__recover p { margin: 3px 0; }
+.recent-projects__recover-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 6px; }
+@media (max-width: 760px) {
+  .home__body { padding-top: 23px; }
+  .home__desk { grid-template-columns: minmax(0, 1fr); }
+  .home__module { padding: 13px; }
+  .home__intro { align-items: start; }
+  .home__footer { flex-wrap: wrap; }
 }

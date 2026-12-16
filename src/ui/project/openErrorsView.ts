@@ -2,6 +2,7 @@
  * Text and layout decisions for the "could not open project" sheet, kept free of React and DOM
  * so they can be unit tested.
  */
+import { BRAND } from '../../shared/brand';
 import type { ProjectIssue } from '../../domain/model';
 import type {
   MediaKey,
@@ -26,7 +27,7 @@ export const UNCHANGED_NOTE = '原文件未被修改。';
 
 export function unsupportedVersionMessage(formatVersion: number | undefined): string {
   const version = formatVersion === undefined ? '' : `（格式 v${formatVersion}）`;
-  return `此工程由更新版本的 FocusCast 创建${version}，请升级后再打开。`;
+  return `此工程由更新版本的 ${BRAND.name} 创建${version}，请升级后再打开。`;
 }
 
 export function positionLabel(line: number, column: number): string {

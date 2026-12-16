@@ -256,6 +256,13 @@ export function TimelineEditor(p: TimelineProps) {
         e.preventDefault(); p.onSeek(p.output + (key === 'arrowleft' ? -1 : 1) / p.fps);
       } else if (key === 's' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); split(); }
     }}>
+      <div className="timeline__head">
+        <h2>时间轴</h2>
+        <div className="bench-shortcuts" aria-label="时间轴快捷键">
+          <span><kbd>Space</kbd>播放</span><span><kbd>← →</kbd>逐帧</span>
+          <span><kbd>S</kbd>分割</span><span><kbd>Del</kbd>删除</span><span><kbd>Ctrl Z</kbd>撤销</span>
+        </div>
+      </div>
       <header className="timeline__commands">
         <button type="button" disabled={!p.canUndo} onClick={p.onUndo}>撤销</button>
         <button type="button" disabled={!p.canRedo} onClick={p.onRedo}>重做</button>
@@ -268,7 +275,7 @@ export function TimelineEditor(p: TimelineProps) {
         </select></label>
       </header>
       <div className="timeline__scroll">
-        <div className="timeline__lanes" style={{ minWidth: `${100 * zoom}%` }} ref={lane}>
+        <div className="timeline__lanes" style={{ '--timeline-scale': `${100 * zoom}%` } as CSSProperties} ref={lane}>
           <div className="timeline__row timeline__ruler" onPointerDown={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             p.onSeek(clamp((e.clientX - r.left) / r.width, 0, 1) * total);
