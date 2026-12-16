@@ -7,10 +7,12 @@ const root = process.cwd();
 const fixture = process.env.FOCUSCAST_PREVIEW_FIXTURE;
 if (!fixture) throw new Error('This harness requires a synthetic fixture directory');
 app.setPath('userData', path.join(fixture, 'userdata'));
-dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fixture] });
+dialog.showOpenDialog = async (_win, options) => ({ canceled: false, filePaths: [
+  options?.properties?.includes('openFile') ? path.join(fixture, 'FocusCast-preset.json') : fixture,
+] });
 let saves = 0;
 dialog.showSaveDialog = async (_win, options) => ({ canceled: false,
-  filePath: path.join(fixture, ++saves === 3 ? 'Cancelled.mp4' : options.defaultPath) });
+  filePath: path.join(fixture, options.defaultPath.endsWith('.json') ? options.defaultPath : ++saves === 3 ? 'Cancelled.mp4' : options.defaultPath) });
 const comparisonFrames = [0, 4, 10];
 const exportHashes = new Map();
 if (process.env.FOCUSCAST_SMOKE_EXPORT === '1') {
@@ -103,6 +105,47 @@ app.on('browser-window-created', async (_event, window) => {
       await probe("document.querySelector('canvas').height > document.querySelector('canvas').width");
       await button('撤销');
       await probe("document.querySelector('canvas').width > document.querySelector('canvas').height");
+      if (process.env.FOCUSCAST_SMOKE_PRESETS === '1') {
+        await evalIn("document.querySelector('.preset-panel').open = true");
+        await probe("document.querySelector('[aria-label=选择预设]').options.length >= 6");
+        const choose = (id) => evalIn(`(() => {
+          const select = document.querySelector('[aria-label=选择预设]');
+          Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,${JSON.stringify(id)});
+          select.dispatchEvent(new Event('change',{bubbles:true}));
+        })()`);
+        await choose('builtin_portrait');
+        await button('应用样式');
+        await probe("document.querySelector('canvas').height > document.querySelector('canvas').width");
+        assert.equal(await evalIn("document.querySelectorAll('.timeline__item').length"),2);
+        await button('撤销');
+        await probe("document.querySelector('canvas').width > document.querySelector('canvas').height");
+        await evalIn(`(() => {
+          const input = document.querySelector('[aria-label=预设名称]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'纯合成样式');
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+        })()`);
+        await button('保存当前样式');
+        const custom = await probe("Array.from(document.querySelector('[aria-label=选择预设]').options).find(o=>o.textContent==='纯合成样式')?.value");
+        await choose(custom);
+        await button('导出 JSON');
+        const ready = async () => {
+          for (let i=0;i<60;i++) {
+            try { return JSON.parse(await readFile(path.join(fixture,'FocusCast-preset.json'),'utf8')); } catch {}
+            await new Promise(r=>setTimeout(r,35));
+          }
+          throw Error('No saved preset JSON');
+        };
+        assert.equal((await ready()).id, custom);
+        await probe("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='删除预设' && !b.disabled)");
+        await button('删除预设');
+        await probe("document.querySelector('[aria-label=选择预设]').options.length === 6");
+        await button('导入 JSON');
+        await probe("document.querySelector('[aria-label=选择预设]').options.length === 7");
+        await choose(custom);
+        await button('设为录制默认');
+        await probe("Array.from(document.querySelector('[aria-label=选择预设]').options).some(o=>o.value&&o.textContent.includes('纯合成样式 ★'))");
+        console.log('PRESETS_E2E_PASS');
+      }
       if (process.env.FOCUSCAST_SMOKE_OVERLAYS === '1') {
         await evalIn("document.querySelector('.overlay-editor').open = true");
         await seek(1.56, 1.56);

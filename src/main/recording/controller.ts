@@ -3,7 +3,7 @@
  * All state changes are serialized; device shutdown proceeds independently for each track.
  */
 import { generateAutoZoom } from '../../domain/autoZoom';
-import { createDefaultProject } from '../../domain/model';
+import { createDefaultProject, type Style } from '../../domain/model';
 import type { AvTrackKey } from '../../shared/avCapture';
 import type { RecordingCommand, RecordingPhase, RecordingRequest, RecordingStatus } from '../../shared/recording';
 import type { ProjectOpenSuccess } from '../../shared/project';
@@ -22,6 +22,7 @@ interface ResolvedSource { readonly source: ScreenSource; readonly title: string
 
 export interface RecordingControllerDeps {
   readonly store: Pick<ProjectStore, 'create' | 'finalize' | 'discard'>;
+  readonly defaultStyle?: () => Promise<Style | undefined>;
   readonly resolve: (request: RecordingRequest) => Promise<ResolvedSource>;
   readonly freeSpace: () => Promise<number>;
   readonly screen: (clock: RecordingClock, onEnd: (message: string) => void) => Promise<ScreenCapture>;
@@ -47,6 +48,7 @@ interface Run {
   readonly deadline: number;
   readonly warnings: string[];
   preparation?: PreparedProject;
+  style?: Style;
   capture?: ScreenCapture;
   started?: StartResult;
   clock?: RecordingClock;
@@ -161,7 +163,7 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
     }
     const model = createDefaultProject({
       media, sourceFrame: { width: result.manifest.width, height: result.manifest.height },
-      inputLogRef: prepared.refs.events, duration: Math.max(1 / job.request.fps, job.clock?.now() ?? 0),
+      inputLogRef: prepared.refs.events, duration: Math.max(1 / job.request.fps, job.clock?.now() ?? 0), style: job.style,
     });
     const clicks = parseEventLog(raw).events.flatMap((event) => event.type === 'down' && event.button === 'left'
       ? [{ t: event.t, x: event.x, y: event.y, outside: event.outside }] : []);
@@ -219,6 +221,8 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
         reset();
         return;
       }
+      job.style = await deps.defaultStyle?.().catch(() => undefined);
+      if (run !== job || job.cancelled || shuttingDown) return;
       const prepared = await deps.store.create({ title: job.source.title });
       job.preparation = prepared;
       job.started = await capture.start({ source: job.source.source, fps: request.fps, mediaDir: prepared.paths.mediaDir });

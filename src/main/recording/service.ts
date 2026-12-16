@@ -1,4 +1,5 @@
 import { mkdir, readFile, statfs, writeFile } from 'node:fs/promises';
+import type { Style } from '../../domain/model';
 import type { CaptureCapabilities, SourceInfo } from '../../shared/capture';
 import type { AvCaptureService } from '../capture/avCapture';
 import { createEncoderSelector, createScreenCapture, type ScreenSource } from '../capture/screenCapture';
@@ -14,12 +15,14 @@ interface ServiceOptions {
   readonly av: AvCaptureService;
   readonly getCaptureCapabilities: () => Promise<CaptureCapabilities>;
   readonly listCaptureSources: () => Promise<SourceInfo[]>;
+  readonly defaultStyle?: () => Promise<Style | undefined>;
 }
 
 export function createRecordingService(opts: ServiceOptions) {
   let selectEncoder: ReturnType<typeof createEncoderSelector> | undefined;
   return createRecordingController({
     store: opts.store,
+    defaultStyle: opts.defaultStyle,
     av: opts.av,
     async resolve(request) {
       if (process.platform !== 'win32') throw new Error('屏幕录制需要 Windows。当前平台仍可打开工程预览。');

@@ -14,6 +14,7 @@ import { createRegionPicker } from './capture/regionPicker';
 import { listSources } from './capture/sources';
 import { createInvokeHandlers } from './ipc/handlers';
 import { createExportService } from './export/service';
+import { createPresetService } from './project/presets';
 import { createProjectDialogs } from './project/dialogs';
 import { createPreviewMediaHandler } from './project/previewMedia';
 import { flushProjectsBeforeQuit } from './project/flushOnQuit';
@@ -116,9 +117,11 @@ void app.whenReady().then(() => {
     },
   });
   protocol.handle(PREVIEW_MEDIA_SCHEME, createPreviewMediaHandler((id, key) => projectStore.resolveMedia(id, key)));
+  const presets = createPresetService(join(app.getPath('userData'), 'style-presets.json'));
   const projectDialogs = createProjectDialogs(projectsRoot);
   const recording = createRecordingService({
     root: projectsRoot, store: projectStore, av: avCapture, getCaptureCapabilities, listCaptureSources,
+    defaultStyle: presets.defaultStyle,
   });
   const shortcuts = createRecordingShortcuts(process.platform === 'win32'
     ? { register: (key, handler) => globalShortcut.register(key, handler), unregister: (key) => globalShortcut.unregister(key) }
@@ -150,7 +153,7 @@ void app.whenReady().then(() => {
       projectStore,
       projectDialogs,
       av: { avCapture, openExternal: (uri) => shell.openExternal(uri) },
-      recording, shortcuts, exporter,
+      recording, shortcuts, exporter, presets,
       canControlExport: (event) => mainSenders.has(event.sender.id),
       canControlRecording: (event, action) => mainSenders.has(event.sender.id) ||
         (action !== 'start' && toolbar?.owns(event.sender.id) === true),
