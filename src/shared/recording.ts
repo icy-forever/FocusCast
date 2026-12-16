@@ -1,4 +1,4 @@
-import type { AvCaptureConfig } from './avCapture';
+import type { AvCaptureConfig, PrivacySettingsKind } from './avCapture';
 import type { Rect } from './capture';
 import type { ProjectOpenSuccess } from './project';
 
@@ -23,6 +23,7 @@ export interface RecordingStatus {
   readonly remaining: number;
   readonly duration: number;
   readonly warnings: readonly string[];
+  readonly permissions?: readonly PrivacySettingsKind[];
   readonly problem?: string;
   readonly project?: ProjectOpenSuccess;
 }

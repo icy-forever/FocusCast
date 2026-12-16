@@ -94,6 +94,7 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
     });
     expect(result.stdout, result.stderr).toContain('PREVIEW_E2E_PASS');
     expect(result.stdout, result.stderr).not.toContain('PREVIEW_E2E_FAIL');
+    if (process.env['FOCUSCAST_SMOKE_OFFLINE'] === '1') expect(result.stdout, result.stderr).toContain('OFFLINE_E2E_PASS');
     if (catalogSmoke) expect(result.stdout, result.stderr).toContain('CATALOG_E2E_PASS');
     if (presetSmoke) expect(result.stdout, result.stderr).toContain('PRESETS_E2E_PASS');
     if (overlaySmoke) expect(result.stdout, result.stderr).toContain('OVERLAYS_E2E_PASS');

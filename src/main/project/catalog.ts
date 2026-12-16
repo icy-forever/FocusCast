@@ -33,6 +33,7 @@ interface CatalogOptions {
   readonly ffmpeg: () => Promise<string>;
   readonly recordingBusy: () => boolean;
   readonly trash: (folder: string) => Promise<void>;
+  readonly onRecoveryError?: (error: unknown) => void;
   readonly execute?: typeof run;
 }
 
@@ -247,7 +248,8 @@ export function createProjectCatalog(opts: CatalogOptions) {
       await remember(c.dir);
       candidates.delete(id);
       return { ok: true, opened };
-    } catch {
+    } catch (error) {
+      opts.onRecoveryError?.(error);
       return { ok: false, message: '无法完整恢复这段录制。原始分段没有被删除或覆盖。' };
     } finally {
       if (!copiedProject) await Promise.all([attached, generatedEvents].flatMap((f) => f ? [rm(f, { force: true }).catch(() => undefined)] : []));

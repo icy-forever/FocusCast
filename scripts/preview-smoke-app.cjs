@@ -1,5 +1,5 @@
 // Runs only via preview.smoke.test.ts against a temporary, synthesized project. No desktop input.
-const { app, BrowserWindow, desktopCapturer, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, desktopCapturer, dialog, ipcMain, session } = require('electron');
 const path = require('node:path');
 const { readFile, readdir } = require('node:fs/promises');
 const assert = require('node:assert/strict');
@@ -30,6 +30,25 @@ if (process.env.FOCUSCAST_SMOKE_EXPORT === '1') {
 }
 if (process.env.FOCUSCAST_SMOKE_EXPORT === '1' || process.env.FOCUSCAST_SMOKE_CATALOG === '1') app.getAppPath = () => fixture;
 desktopCapturer.getSources = async () => [];
+// Observe the actual Electron session hook, without initiating a network request or recording URLs.
+let outbound = 0;
+let watched = false;
+if (process.env.FOCUSCAST_SMOKE_OFFLINE === '1') {
+  void app.whenReady().then(() => {
+    const requests = session.defaultSession.webRequest;
+    const register = requests.onBeforeRequest.bind(requests);
+    requests.onBeforeRequest = (listener) => {
+      watched = true;
+      return register((details, callback) => {
+        try {
+          const target = new URL(details.url);
+          if (/^(?:https?|wss?|ftp):$/.test(target.protocol) || (target.protocol === 'file:' && target.host)) outbound++;
+        } catch { outbound++; }
+        listener(details, callback);
+      });
+    };
+  });
+}
 let firstWindow = true;
 app.on('browser-window-created', async (_event, window) => {
   if (!firstWindow) return;
@@ -253,6 +272,11 @@ app.on('browser-window-created', async (_event, window) => {
       assert.equal(saved.zoomSegments.length, 2);
       assert.equal(saved.style.aspect, '16:9');
       assert.deepEqual(errors,[]);
+      if (process.env.FOCUSCAST_SMOKE_OFFLINE === '1') {
+        assert.equal(watched, true, 'network request monitoring was attached');
+        assert.equal(outbound, 0, 'no outbound requests during actual Electron open/edit/export');
+        console.log('OFFLINE_E2E_PASS');
+      }
       console.log('PREVIEW_E2E_PASS '+JSON.stringify({decode:'H.264 MP4',sameSeekPixels:before===after,differentSeekPixels:before!==different,rate,cutAfter}));
       process.exit(0);
     } catch (error) {

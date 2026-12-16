@@ -34,16 +34,16 @@
     - 在 `src/domain/timeMapper.ts` 把 Cut/Speed 编译为分段线性映射，提供 `toOutput`、`toSource`、`totalOutput`、`isCut`
     - Cut 与 Speed 重叠时以 Cut 为准
     - _Requirements: 20.4, 20.5, 20.6, 21.2_
-  - [ ]* 2.3 编写 TimeMapper 单调性与总时长的属性测试
+  - [x]* 2.3 编写 TimeMapper 单调性与总时长的属性测试
     - **Property 9: 时间映射单调与总时长**
     - **Validates: Requirements 20.5**
-  - [ ]* 2.4 编写 TimeMapper 往返一致的属性测试
+  - [x]* 2.4 编写 TimeMapper 往返一致的属性测试
     - **Property 10: 时间映射往返一致**
     - **Validates: Requirements 20.6**
   - [x] 2.5 实现剪切与变速区间的编辑算法
     - 在 `src/domain/ranges.ts` 实现添加 Cut_Range、恢复 Cut_Range、插入 Speed_Range（新段覆盖旧段重叠部分）
     - _Requirements: 20.1, 20.3, 20.4, 20.10_
-  - [ ]* 2.6 编写变速段插入的属性测试
+  - [x]* 2.6 编写变速段插入的属性测试
     - **Property 11: 变速段插入后不重叠**
     - **Validates: Requirements 20.4**
 
@@ -56,9 +56,10 @@
     - 在 `src/domain/coords.ts` 实现 `desktopToSource(pos, captureOrigin, dpiScale, crop)`，输出归一化坐标与"区域外"标记
     - 支持窗口录制时随 windowRect 事件更新 captureOrigin
     - _Requirements: 1.5, 4.8, 4.10_
-  - [ ]* 3.3 编写 DPI 坐标对齐的属性测试
+  - [x]* 3.3 编写 DPI 坐标对齐的属性测试
     - **Property 18: DPI 坐标对齐**
     - **Validates: Requirements 1.5**
+    - 合成逻辑和物理坐标来回换算已测试；原生多屏采样仍待真机。
   - [-] 3.4 实现 CaptureService 屏幕采集
     - 显示器和窗口用 `gfxcapture`（`hmonitor`/`hwnd`、`capture_cursor=0`、`max_framerate`），后接 `fps` 滤镜稳定帧率；区域用 `ddagrab`（`offset_x`、`offset_y`、`video_size`、`draw_mouse=0`）
     - 以 `-f segment -segment_time 5` 分段写盘
@@ -95,10 +96,10 @@
     - 实现链式迁移，迁移前把原文件备份到 `backups/`；高于支持版本时拒绝打开
     - 媒体缺失时列出文件并允许重新指定；解析失败时显示出错位置且不修改原文件
     - _Requirements: 5.7, 5.8, 5.9, 5.10_
-  - [ ]* 4.3 编写工程存储往返一致的属性测试
+  - [x]* 4.3 编写工程存储往返一致的属性测试
     - **Property 12: 工程存储往返一致**
     - **Validates: Requirements 5.5**
-  - [ ]* 4.4 编写迁移与加载错误的示例测试
+  - [x]* 4.4 编写迁移与加载错误的示例测试
     - 覆盖旧版本迁移、高版本拒绝、损坏文件不被修改三类场景
     - _Requirements: 5.7, 5.8, 5.10_
   - [-] 4.5 实现首页最近工程与崩溃恢复
@@ -115,23 +116,23 @@
     - 在 `src/domain/autoZoom.ts` 实现 `generateAutoZoom`：过滤区域外点击、折叠双击和三击、按合并间隔分组、加提前量和停留时长并限制在录制时长内、合并重叠段
     - 自动缩放关闭时返回空列表
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.9_
-  - [ ]* 6.2 编写点击分组的属性测试
+  - [x]* 6.2 编写点击分组的属性测试
     - **Property 1: 点击分组一致性**
     - **Validates: Requirements 6.2**
-  - [ ]* 6.3 编写缩放段有序不重叠的属性测试
+  - [x]* 6.3 编写缩放段有序不重叠的属性测试
     - **Property 2: 缩放段有序且不重叠**
     - **Validates: Requirements 6.5**
   - [x] 6.4 实现"重新生成自动缩放"
     - 实现 `regenerate`：保留全部手动段，新自动段减去与手动段重叠的部分，剩余不足 0.5 秒的丢弃
     - _Requirements: 6.7, 6.8_
-  - [ ]* 6.5 编写重生成保留手动段的属性测试
+  - [x]* 6.5 编写重生成保留手动段的属性测试
     - **Property 3: 重生成保留手动段**
     - **Validates: Requirements 6.7, 6.8**
   - [x] 6.6 实现光标平滑轨迹
     - 在 `src/domain/cursorTrack.ts` 根据平滑度（0 到 100）生成平滑光标轨迹，平滑度为 0 时等于原始轨迹
     - 在每次鼠标按下时刻插入硬约束结点，使平滑轨迹经过真实点击位置
     - _Requirements: 11.2, 11.3_
-  - [ ]* 6.7 编写光标经过点击位置的属性测试
+  - [x]* 6.7 编写光标经过点击位置的属性测试
     - **Property 15: 光标经过点击位置**
     - **Validates: Requirements 11.3**
   - [x] 6.8 实现 CameraEngine 目标层
@@ -166,7 +167,7 @@
     - 在 `src/domain/layout.ts` 根据画幅、内边距、裁剪和屏幕宽高比计算 Canvas 尺寸与 Content_Rect，全部用相对比例
     - 切换画幅时只重新排版，不改动时间轴数据
     - _Requirements: 15.3, 15.5, 15.6, 16.1, 16.2_
-  - [ ]* 7.2 编写布局分辨率无关的属性测试
+  - [x]* 7.2 编写布局分辨率无关的属性测试
     - **Property 17: 布局分辨率无关**
     - **Validates: Requirements 15.6**
   - [-] 7.3 实现 WebGL2 Compositor 基础层
@@ -291,23 +292,26 @@
     - 导出前估算文件大小，超过 50 MB 时提示；复用 MP4 的进度和取消功能
     - _Requirements: 26.1, 26.2, 26.3, 26.4_
     - 云端已生成两遍调色 GIF 并核验；大文件、长片与 Windows 资源表现待验。
-  - [-]* 13.5 编写预览与导出帧一致的属性测试
+  - [x]* 13.5 编写预览与导出帧一致的属性测试
     - **Property 19: 预览与导出帧一致**
     - **Validates: Requirements 22.1**
-    - 合成工程在相同时间与分辨率下比较真实 WebGL 预览与导出编码前像素；覆盖若干帧，不替代完整输入空间属性测试。
+    - 属性测试生成工程、剪切、变速、镜头与叠加层，比较预览跳转/正序导出的完整帧状态。合成 Electron 成片另外逐像素比较已实际绘制的选定帧。
 
-- [ ] 14. 异常处理与隐私
-  - [ ] 14.1 实现权限、日志与隐私保护
+- [-] 14. 异常处理与隐私
+  - [-] 14.1 实现权限、日志与隐私保护
     - 麦克风或摄像头权限被拒时提示并提供打开系统隐私设置的入口，允许只录屏幕
     - 录制结束后报告设备断开的轨道和时段
     - 本地错误日志过滤所有按键内容；确认应用不发出任何网络请求
     - _Requirements: 2.6, 27.5, 27.7, 27.8_
-  - [ ]* 14.2 编写集成与性能基准测试
+    - 录制权限拒绝后仍可录屏；提供原生设置入口和掉线源时间范围。诊断只记事件类型和白名单错误码，Electron/FFmpeg 均限制网络；合成流程验证。Windows 实际权限与连接检查待真机。
+  - [-]* 14.2 编写集成与性能基准测试
     - 测量多轨同步偏差、10 分钟录制停止后的写盘时间、参考硬件上的预览帧率，并在录制、编辑、导出全流程中监控网络连接
     - _Requirements: 2.4, 3.7, 22.2, 27.8_
+    - 云端合成 Electron 打开、编辑、恢复、导出时监测实际会话请求：没有外部请求。CPU/GPU、设备同步、写盘时间等真实 Windows 基准未跑。使用 [真机验收表](../../../docs/windows-acceptance.md)。
 
-- [ ] 15. Final Checkpoint - 全流程验收
+- [-] 15. Final Checkpoint - 全流程验收
   - 确保所有测试通过；完成一次"录制 → 自动后期 → 编辑 → 导出 MP4 和 GIF"的完整流程。有问题先询问用户。
+  - 模拟录制控制器与实际 Electron 合成工程分别验证；不等同于实际 Windows 连续录制、音画同步与导出。
 
 ## Notes
 

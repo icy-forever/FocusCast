@@ -11,7 +11,7 @@ export interface QuittingApp {
  * `before-quit` is cancelled, the store is flushed, then the app quits for real. Write failures
  * were already reported through the store's `onSaveError`; they do not block quitting.
  */
-export function flushProjectsBeforeQuit(app: QuittingApp, store: Pick<ProjectStore, 'flushAll'>): void {
+export function flushProjectsBeforeQuit(app: QuittingApp, store: Pick<ProjectStore, 'flushAll'>, onError?: (error: unknown) => void): void {
   let flushed = false;
   let flushing = false;
   app.on('before-quit', (event) => {
@@ -21,7 +21,7 @@ export function flushProjectsBeforeQuit(app: QuittingApp, store: Pick<ProjectSto
     flushing = true;
     void store
       .flushAll()
-      .catch((error: unknown) => console.error('[project] flush before quit failed', error))
+      .catch((error: unknown) => onError ? onError(error) : console.error('[project] flush before quit failed'))
       .finally(() => {
         flushed = true;
         app.quit();

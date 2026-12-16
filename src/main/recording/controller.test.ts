@@ -114,6 +114,26 @@ describe('record → project controller without devices', () => {
     expect(saved.warnings.join(' ')).toContain('输入钩子未能启动');
   });
 
+  it('keeps recording the screen when microphone permission is denied and reports webcam dropout times without the device name', async () => {
+    const report = vi.fn();
+    const f = fixture({ report });
+    f.av.prepare.mockResolvedValueOnce({ tracks: [], warnings: [], failures: [{ key: 'audioMic', reason: 'permission' }] });
+    f.av.stop.mockResolvedValueOnce({ formatVersion: 1, durationSec: 2, warnings: [], tracks: [{
+      key: 'webcam', path: 'synthetic.mp4', label: 'private device label', durationSec: 2, gaps: [{ start: .35, end: .8 }],
+    }] });
+    await f.controller.start({ ...request, countdown: 0,
+      av: { ...request.av, mic: { enabled: true, deviceId: null }, webcam: { enabled: true, deviceId: null } } });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(f.controller.status()).toMatchObject({ phase: 'recording', permissions: ['microphone'] });
+    const closed = await f.controller.command('stop');
+    expect(closed.phase).toBe('saved');
+    expect(closed.project?.project.media).not.toHaveProperty('audioMic');
+    expect(closed.warnings.join(' ')).toContain('摄像头掉线：0.35–0.80 秒');
+    expect(closed.warnings.join(' ')).not.toContain('private device label');
+    expect(report).toHaveBeenCalledWith('capture_device_permission','permission');
+    expect(report).toHaveBeenCalledWith('capture_device_lost','detached');
+  });
+
   it('warns before recording and automatically saves when free space falls below 500 MB', async () => {
     const f = fixture();
     f.setDisk(1_700_000_000);

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import type { PrivacySettingsKind } from '../../shared/avCapture';
+import { PrivacyLinks } from '../record/RecordingControls';
 import { createHistory } from '../../domain/history';
 import { canvasToSource, clampViewport, sourceToCanvas, visibleSourceRect } from '../../domain/layout';
 import { parseProject, type ProjectModel } from '../../domain/model';
@@ -20,6 +22,7 @@ interface Props {
   readonly opened: ProjectOpenSuccess;
   readonly onHome: () => void;
   readonly notices?: readonly string[];
+  readonly privacy?: readonly PrivacySettingsKind[];
 }
 
 type LoadState =
@@ -34,7 +37,7 @@ function stamp(total: number): string {
   return `${min}:${String(seconds).padStart(2, '0')}.${String(centis % 100).padStart(2, '0')}`;
 }
 
-export function ProjectPreview({ opened, onHome, notices }: Props) {
+export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props) {
   const [load, setLoad] = useState<LoadState>({ type: 'loading' });
   const [closeError, setCloseError] = useState('');
   const [closing, setClosing] = useState(false);
@@ -116,6 +119,7 @@ export function ProjectPreview({ opened, onHome, notices }: Props) {
         </div>
       </header>
       {(closeError || saveError) && <p role="alert" className="project-preview__notice">{closeError || saveError}</p>}
+      <PrivacyLinks devices={privacy} />
       {notices?.map((notice, i) => <p key={i} role="status" className="project-preview__notice">{notice}</p>)}
       {load.type === 'loading' && <p role="status" className="project-preview__notice">正在准备视频和镜头轨迹…</p>}
       {load.type === 'error' && <p role="alert" className="project-preview__notice">{load.message}</p>}

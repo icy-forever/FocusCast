@@ -21,6 +21,7 @@ interface ExportDeps {
   readonly project: (id: string) => ProjectModel | undefined;
   readonly resolveMedia: ResolveMedia;
   readonly ffmpegPath: () => Promise<string>;
+  readonly onExportError?: (error: unknown) => void;
 }
 
 interface Process {
@@ -215,8 +216,11 @@ export function createExportService(deps: ExportDeps) {
       state = { phase: 'done', progress: 1, bytes: file.size, path: destination };
     } catch (error) {
       if (signal.aborted) state = { phase: 'cancelled', progress: 0 };
-      else state = { phase: 'error', progress: 0, message: (error as NodeJS.ErrnoException).code === 'EEXIST'
-        ? '文件已经存在。请选择新的文件名。' : error instanceof Error ? error.message : '导出未完成。' };
+      else {
+        deps.onExportError?.(error);
+        state = { phase: 'error', progress: 0, message: (error as NodeJS.ErrnoException).code === 'EEXIST'
+          ? '文件已经存在。请选择新的文件名。' : error instanceof Error ? error.message : '导出未完成。' };
+      }
     } finally {
       stop(work);
       await work.encoder?.exit.catch(() => undefined);

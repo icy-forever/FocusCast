@@ -4,6 +4,8 @@
  */
 import { generateAutoZoom } from '../../domain/autoZoom';
 import { createDefaultProject, type Style } from '../../domain/model';
+import type { PrivacySettingsKind } from '../../shared/avCapture';
+import type { DiagnosticKind } from '../security/diagnostics';
 import type { AvTrackKey } from '../../shared/avCapture';
 import type { RecordingCommand, RecordingPhase, RecordingRequest, RecordingStatus } from '../../shared/recording';
 import type { ProjectOpenSuccess } from '../../shared/project';
@@ -23,6 +25,7 @@ interface ResolvedSource { readonly source: ScreenSource; readonly title: string
 export interface RecordingControllerDeps {
   readonly store: Pick<ProjectStore, 'create' | 'finalize' | 'discard'>;
   readonly defaultStyle?: () => Promise<Style | undefined>;
+  readonly report?: (kind: DiagnosticKind, error?: unknown) => void;
   readonly resolve: (request: RecordingRequest) => Promise<ResolvedSource>;
   readonly freeSpace: () => Promise<number>;
   readonly screen: (clock: RecordingClock, onEnd: (message: string) => void) => Promise<ScreenCapture>;
@@ -49,6 +52,7 @@ interface Run {
   readonly warnings: string[];
   preparation?: PreparedProject;
   style?: Style;
+  privacy?: PrivacySettingsKind[];
   capture?: ScreenCapture;
   started?: StartResult;
   clock?: RecordingClock;
@@ -91,6 +95,7 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
       phase, duration: run?.clock?.now() ?? 0,
       remaining: phase === 'countdown' && run ? Math.max(0, Math.ceil((run.deadline - now()) / 1000)) : 0,
       warnings: [...(run?.warnings ?? [])],
+      ...(run?.privacy?.length ? { permissions: [...run.privacy] } : {}),
       ...(notice ? { problem: notice } : {}),
       ...(finish ? { project: finish } : {}),
     };
@@ -100,6 +105,7 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
     clearTimers();
     phase = 'error';
     notice = problem;
+    deps.report?.('capture_runtime_failed');
   };
 
   function reset(): void {
@@ -147,7 +153,12 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
     if (savedTracks) {
       job.warnings.push(...savedTracks.warnings);
       for (const track of savedTracks.tracks) {
-        if (track.gaps.length) job.warnings.push(`${track.label} 有 ${track.gaps.length} 段掉线；详见本地 av_capture.json。`);
+        if (track.gaps.length) {
+          const label = track.key === 'audioSystem' ? '系统声音' : track.key === 'audioMic' ? '麦克风' : '摄像头';
+          const times = track.gaps.slice(0, 12).map((g) => `${g.start.toFixed(2)}–${g.end.toFixed(2)} 秒`).join('、');
+          job.warnings.push(`${label}掉线：${times}${track.gaps.length > 12 ? '等' : ''}（原始录制时间；完整明细见本地 av_capture.json）。`);
+          deps.report?.('capture_device_lost', 'detached');
+        }
       }
     }
     const raw = await deps.readLog(prepared.paths.events).catch(async () => {
@@ -199,7 +210,17 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
         const av = await deps.av.prepare(request.av);
         job.avPrepared = true;
         job.warnings.push(...av.warnings);
-        if (av.failures.length) job.warnings.push('无法打开一部分所选音视频设备。请检查权限，屏幕录制继续。');
+        if (av.failures.length) job.warnings.push('无法打开一部分所选音视频设备；屏幕录制继续。');
+        const privacy = new Set<PrivacySettingsKind>();
+        for (const failure of av.failures) {
+          if (failure.reason !== 'permission') continue;
+          if (failure.key === 'audioMic') privacy.add('microphone');
+          if (failure.key === 'webcam') privacy.add('camera');
+        }
+        if (privacy.size) {
+          job.privacy = [...privacy];
+          deps.report?.('capture_device_permission', 'permission');
+        }
       }
       if (job.cancelled || shuttingDown) {
         if (job.avPrepared) deps.av.dispose();
@@ -257,6 +278,7 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
       diskTimer = setInterval(() => checkDisk(job), CHECK_MS);
       diskTimer.unref?.();
     } catch (error) {
+      deps.report?.('capture_setup_failed', error);
       if (job.started && !job.cancelled && !shuttingDown) {
         job.warnings.push('录制启动时部分组件失败，尝试保留已录画面。');
         await end(job, 'save').catch(() => fault('部分组件失败，现有录制素材已保留。'));
