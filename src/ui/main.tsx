@@ -1,10 +1,12 @@
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { parseRegionPickerHash } from '../shared/regionPickerRoute';
+import { isRecorderHash } from '../shared/avCapture';
 import './theme/tokens.css';
 import './theme/base.css';
 import { App } from './App';
 import { RegionPicker } from './record/RegionPicker';
+import { RecordingControlsOverlay } from './record/RecordingControls';
 
 // Dev-only harness routes (`#/dev/...`). The dynamic imports are dropped from production builds.
 const CompositorHarness = import.meta.env.DEV
@@ -24,9 +26,16 @@ if (regionPicker) {
   document.title = '选择录制区域';
 }
 
-createRoot(container).render(
+if (isRecorderHash(window.location.hash)) {
+  // The hidden window gets activation from a recording explicitly requested in main.
+  window.addEventListener('focuscast:prepare-recorder', () => {
+    void import('./recorder/runRecorder').then(({ runRecorder }) => runRecorder());
+  }, { once: true });
+} else createRoot(container).render(
   <StrictMode>
-    {regionPicker ? (
+    {window.location.hash === '#/recording-controls' ? (
+      <RecordingControlsOverlay />
+    ) : regionPicker ? (
       <RegionPicker initialAspect={regionPicker.aspect} physicalSize={regionPicker.physicalSize} />
     ) : devRoute === 'compositor' && CompositorHarness ? (
       <Suspense fallback={null}>

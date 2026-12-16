@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createScreenTiming } from '../../domain/screenTiming';
 import type { ProjectOpenSuccess } from '../../shared/project';
 import type { ProjectPreviewSource } from '../../shared/preview';
 import { buildProjectScene, type ProjectScene } from '../../render/projectScene';
@@ -10,6 +11,7 @@ import './ProjectPreview.css';
 interface Props {
   readonly opened: ProjectOpenSuccess;
   readonly onHome: () => void;
+  readonly notices?: readonly string[];
 }
 
 type LoadState =
@@ -24,7 +26,7 @@ function stamp(total: number): string {
   return `${min}:${String(seconds).padStart(2, '0')}.${String(centis % 100).padStart(2, '0')}`;
 }
 
-export function ProjectPreview({ opened, onHome }: Props) {
+export function ProjectPreview({ opened, onHome, notices }: Props) {
   const [load, setLoad] = useState<LoadState>({ type: 'loading' });
   const [closeError, setCloseError] = useState('');
   const [closing, setClosing] = useState(false);
@@ -68,6 +70,7 @@ export function ProjectPreview({ opened, onHome }: Props) {
         </div>
       </header>
       {closeError && <p role="alert" className="project-preview__notice">{closeError}</p>}
+      {notices?.map((notice, i) => <p key={i} role="status" className="project-preview__notice">{notice}</p>)}
       {load.type === 'loading' && <p role="status" className="project-preview__notice">正在准备视频和镜头轨迹…</p>}
       {load.type === 'error' && <p role="alert" className="project-preview__notice">{load.message}</p>}
       {load.type === 'ready' && <PreviewSurface opened={opened} source={load.source} scene={load.scene} />}
@@ -107,6 +110,7 @@ function PreviewSurface({ opened, source, scene }: SurfaceProps) {
       opened.project.style.clickEffect.sound, scene.pointer.clickedBetween);
       const playback = createPreviewTransport({
         video, audio: mixEngine.tracks, sound: mixEngine.scheduler, time: scene.time,
+        timing: createScreenTiming(source.screenTiming),
         draw: (t, q) => compositor.render(video, scene.frameAt(t, q, 'export')),
         onTime: setTime, onPlayback: setPlaying, onError: setError, onQuality: setQuality,
       });

@@ -2,10 +2,12 @@
  * Stream only named media from an open project. No renderer path, directory or input log is
  * exposed by the protocol. Chromium can read just the byte range needed for an accurate seek.
  */
-import { open } from 'node:fs/promises';
-import { extname } from 'node:path';
+import { open, realpath } from 'node:fs/promises';
+import { dirname, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { parseEventLog } from '../input/eventLog';
+import type { ScreenRunTiming } from '../../domain/screenTiming';
+import { SCREEN_CAPTURE_MANIFEST } from '../capture/segments';
 import { PREVIEW_MEDIA_ORIGIN, previewTrackUrl, type PreviewTrack, type ProjectPreviewResult } from '../../shared/preview';
 import type { MediaKey } from '../../shared/project';
 
@@ -31,6 +33,27 @@ async function readPreviewEvents(file: string) {
   }
 }
 
+async function previewTiming(screen: string): Promise<readonly ScreenRunTiming[] | undefined> {
+  const dir = dirname(screen);
+  const manifest = join(dir, SCREEN_CAPTURE_MANIFEST);
+  // Only the recorder-owned sidecar alongside this admitted screen path, not arbitrary symlinks.
+  if (await realpath(manifest) !== manifest) return;
+  const handle = await open(manifest, 'r');
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > 1024 * 1024) return;
+    const parsed = JSON.parse(await handle.readFile('utf8')) as { version?: unknown; runs?: unknown };
+    if (parsed.version !== 1 || !Array.isArray(parsed.runs) || parsed.runs.length === 0) return;
+    const spans: ScreenRunTiming[] = [];
+    for (const r of parsed.runs) {
+      if (!r || typeof r.sourceTimeStart !== 'number' || typeof r.mediaStart !== 'number' ||
+          typeof r.mediaDuration !== 'number') return;
+      spans.push({ sourceTimeStart: r.sourceTimeStart, mediaStart: r.mediaStart, mediaDuration: r.mediaDuration });
+    }
+    return spans;
+  } finally { await handle.close(); }
+}
+
 export async function loadProjectPreview(projectId: string, resolve: ResolveMedia): Promise<ProjectPreviewResult> {
   try {
     const [screen, audioSystem, audioMic, webcam, log] = await Promise.all([
@@ -38,7 +61,10 @@ export async function loadProjectPreview(projectId: string, resolve: ResolveMedi
       resolve(projectId, 'inputLog'),
     ]);
     if (!screen) return { ok: false, message: '工程没有可用的本地屏幕视频。' };
-    const parsed = log ? await readPreviewEvents(log).catch(() => undefined) : undefined;
+    const [parsed, screenTiming] = await Promise.all([
+      log ? readPreviewEvents(log).catch(() => undefined) : undefined,
+      previewTiming(screen).catch(() => undefined),
+    ]);
     const notice = parsed === undefined
       ? '无法读取输入记录；仍可预览视频和固定镜头。'
       : parsed.errors.length || parsed.truncated ? '输入记录不完整，已跳过无法读取的事件。' : undefined;
@@ -49,6 +75,7 @@ export async function loadProjectPreview(projectId: string, resolve: ResolveMedi
       ...(webcam && { webcam: previewTrackUrl(projectId, 'webcam') }),
       // The preview currently needs only pointer and cursor-shape events.
       events: parsed?.events.filter((e) => e.type !== 'key' && e.type !== 'windowRect') ?? [],
+      ...(screenTiming ? { screenTiming } : {}),
       ...(notice && { notice }),
     } };
   } catch {

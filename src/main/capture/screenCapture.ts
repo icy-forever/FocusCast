@@ -124,7 +124,7 @@ export class ScreenCaptureError extends Error {
 export interface ScreenCaptureDeps {
   readonly ffmpegPath: string;
   /** Recording clock (only hrNow and toSourceTime are used). */
-  readonly clock: { hrNow(): bigint; toSourceTime(hrNs: bigint): number | null };
+  readonly clock: { hrNow(): bigint; toSourceTime(hrNs: bigint): number | null; now?(): number };
   /** Startup self-check result (which source filters exist). */
   readonly capabilities: Pick<CaptureCapabilities, 'gfxcapture' | 'ddagrab'>;
   /** Encoder to use; typically `createEncoderSelector(ffmpegPath)()`. */
@@ -150,7 +150,7 @@ export type SpawnLike = (command: string, args: readonly string[]) => ChildProce
 export interface ScreenCapture {
   start(options: ScreenCaptureStartOptions): Promise<StartResult>;
   pause(): Promise<void>;
-  resume(): Promise<void>;
+  resume(): Promise<bigint | null>;
   stop(options?: { readonly concat?: boolean; readonly keepSegments?: boolean }): Promise<ScreenCaptureResult>;
   state(): ScreenCaptureState;
 }
@@ -267,6 +267,7 @@ interface Run {
   readonly startNumber: number;
   readonly child: ChildProcessWithoutNullStreams;
   readonly spawnHr: bigint;
+  readonly sourceTimeFloor: number | null;
   readonly samples: AlignmentSample[];
   readonly stderrTail: string[];
   lastProgress: ProgressReport | null;
@@ -323,7 +324,8 @@ export function createScreenCapture(deps: ScreenCaptureDeps): ScreenCapture {
     const stderrTail: string[] = [];
     let resolveExit!: (exit: RunExit) => void;
     const exited = new Promise<RunExit>((resolve) => (resolveExit = resolve));
-    const run: Run = { index, startNumber, child, spawnHr, samples, stderrTail, lastProgress: null, firstFrameAtHr: null, stopping: false, exited };
+    const run: Run = { index, startNumber, child, spawnHr, sourceTimeFloor: deps.clock.now?.() ?? null,
+      samples, stderrTail, lastProgress: null, firstFrameAtHr: null, stopping: false, exited };
 
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
@@ -446,7 +448,7 @@ export function createScreenCapture(deps: ScreenCaptureDeps): ScreenCapture {
     }
     const frames = run.lastProgress?.frame ?? 0;
     const alignment = estimateFirstFrameHr(run.samples);
-    const firstFrameHr = alignment?.firstFrameHr ?? null;
+    const firstFrameHr = alignment?.firstFrameHr ?? run.firstFrameAtHr;
     const previous = runs.at(-1);
     const mediaStart = previous ? previous.mediaStart + previous.mediaDuration : 0;
     const error = reason === 'error' ? classifyFfmpegError(run.stderrTail).detail || `exit ${String(exit.code)}` : undefined;
@@ -459,7 +461,7 @@ export function createScreenCapture(deps: ScreenCaptureDeps): ScreenCapture {
       mediaStart,
       mediaDuration: frames / fps,
       firstFrameHrNs: firstFrameHr === null ? null : firstFrameHr.toString(),
-      sourceTimeStart: firstFrameHr === null ? null : deps.clock.toSourceTime(firstFrameHr),
+      sourceTimeStart: (firstFrameHr === null ? null : deps.clock.toSourceTime(firstFrameHr)) ?? run.sourceTimeFloor,
       alignmentJitterMs: alignment?.jitterMs ?? null,
       startupMs: run.firstFrameAtHr === null ? 0 : Number(run.firstFrameAtHr - run.spawnHr) / 1e6,
       endedReason: reason,
@@ -559,7 +561,7 @@ export function createScreenCapture(deps: ScreenCaptureDeps): ScreenCapture {
           width: resolved.width,
           height: resolved.height,
           captureRect: resolved.captureRect,
-          firstFrameHrNs: alignment?.firstFrameHr ?? null,
+          firstFrameHrNs: alignment?.firstFrameHr ?? run.firstFrameAtHr,
           startupMs: Number((run.firstFrameAtHr ?? run.spawnHr) - run.spawnHr) / 1e6,
         };
       } catch (error) {
@@ -582,12 +584,13 @@ export function createScreenCapture(deps: ScreenCaptureDeps): ScreenCapture {
 
     resume: () =>
       serialize(async () => {
-        if (state !== 'paused') return;
+        if (state !== 'paused') return null;
         state = 'starting';
         try {
           const { run } = await startRun(runs.length);
           current = run;
           state = 'recording';
+          return estimateFirstFrameHr(run.samples)?.firstFrameHr ?? run.firstFrameAtHr;
         } catch (error) {
           state = 'paused';
           throw error;

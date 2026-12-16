@@ -2,6 +2,9 @@ import { app, type IpcMainInvokeEvent } from 'electron';
 import type { CaptureCapabilities, SourceInfo } from '../../shared/capture';
 import { noArgs, type InvokeHandlerMap } from '../../shared/ipc';
 import { createAvInvokeHandlers, type AvIpcDeps } from '../capture/avIpcHandlers';
+import type { RecordingShortcutManager } from '../recording/shortcuts';
+import type { RecordingController } from '../recording/controller';
+import { createRecordingHandlers } from '../recording/ipcHandlers';
 import type { RegionPickerService } from '../capture/regionPicker';
 import { parsePickRegionArgs, parseRegionPickedArgs } from '../capture/regionPickerArgs';
 import { createProjectInvokeHandlers, type ProjectDialogs, type ProjectIpcStore } from '../project/ipcHandlers';
@@ -20,6 +23,9 @@ export interface InvokeHandlerDeps {
   readonly projectDialogs: ProjectDialogs<IpcMainInvokeEvent>;
   /** Audio/webcam capture and the privacy-settings link; see src/main/capture/avCapture.ts. */
   readonly av: AvIpcDeps;
+  readonly recording: RecordingController;
+  readonly shortcuts: RecordingShortcutManager;
+  readonly canControlRecording: (event: IpcMainInvokeEvent, action: 'read' | 'start' | 'control') => boolean;
 }
 
 /** One handler per channel in `InvokeContract`; the type makes a missing one a compile error. */
@@ -53,5 +59,6 @@ export function createInvokeHandlers(
     },
     ...createProjectInvokeHandlers<IpcMainInvokeEvent>(deps.projectStore, deps.projectDialogs),
     ...createAvInvokeHandlers(deps.av),
+    ...createRecordingHandlers(deps.recording, deps.shortcuts, deps.canControlRecording),
   };
 }

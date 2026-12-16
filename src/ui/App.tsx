@@ -3,7 +3,8 @@ import type { CaptureCapabilities } from '../shared/capture';
 import type { ProjectOpenSuccess } from '../shared/project';
 import { ProjectPreview } from './project/ProjectPreview';
 import { OpenProjectEntry } from './project/OpenProjectEntry';
-import { SourcePicker } from './record/SourcePicker';
+import { SourcePicker, type SourceSelection } from './record/SourcePicker';
+import { RecordingControls } from './record/RecordingControls';
 import './App.css';
 
 type VersionState =
@@ -121,9 +122,17 @@ function FocusMark() {
 
 export function App() {
   const [opened, setOpened] = useState<ProjectOpenSuccess | null>(null);
+  const [selected, setSelected] = useState<SourceSelection | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [recordNotices, setRecordNotices] = useState<readonly string[]>([]);
   const version = useAppVersion();
-  const capabilities = capabilitiesView(useCaptureCapabilities());
-  if (opened) return <ProjectPreview key={opened.projectId} opened={opened} onHome={() => setOpened(null)} />;
+  const capture = useCaptureCapabilities();
+  const capabilities = capabilitiesView(capture);
+  const captureReady = capture.status === 'ready' && (capture.capabilities.gfxcapture || capture.capabilities.ddagrab);
+  if (opened) return <ProjectPreview key={opened.projectId} opened={opened} notices={recordNotices} onHome={() => {
+    setRecordNotices([]);
+    setOpened(null);
+  }} />;
 
   return (
     <main className="home">
@@ -137,7 +146,9 @@ export function App() {
         <p className="home__tagline">正常录屏，自动生成镜头缩放、光标美化和画面包装。</p>
       </section>
 
-      <SourcePicker />
+      <SourcePicker onSelectionChange={setSelected} />
+      <RecordingControls selection={selected} captureReady={captureReady} onBusy={setRecording}
+        onFinished={(project, notices) => { setRecording(false); setRecordNotices(notices); setOpened(project); }} />
 
       <footer className="home__footer">
         <div className="home__status" data-state={version.status} role="status">
@@ -154,7 +165,7 @@ export function App() {
           <span>{capabilities.label}</span>
         </p>
         {/* Unobtrusive entry; the recent projects list (task 4.5) will sit next to it. */}
-        <OpenProjectEntry onOpened={setOpened} />
+        {!recording && <OpenProjectEntry onOpened={setOpened} />}
       </footer>
     </main>
   );
