@@ -76,7 +76,7 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
   let generation = 0;
   let disposed = false;
   let cancelFrame: (() => void) | undefined;
-  let seekFrame = 0;
+  let seekFrame: number | undefined;
   let quality = 0;
   let slowFrames = 0;
   let lastSource = -1;
@@ -197,12 +197,14 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
   }
 
   function completeSeek(): void {
-    if (disposed || video.seeking || video.readyState < HAVE_CURRENT_DATA) return;
+    if (disposed || seekFrame !== undefined || video.seeking || video.readyState < HAVE_CURRENT_DATA) return;
     const expected = pendingSource;
     if (expected !== undefined && Math.abs(video.currentTime - expected) > 0.05) return;
     pendingSource = undefined;
     buffering = false;
-    const t = timing.fromMedia(video.currentTime).sourceTime;
+    // HTMLMediaElement rounds its clock to the decoder time base. Use the exact requested
+    // timeline time for geometry so paused preview and export produce the same composition.
+    const t = expected === undefined ? timing.fromMedia(video.currentTime).sourceTime : seekFloor;
     paint(t);
     syncAudio(t, time.speedAt(t), true);
     resume();
@@ -263,15 +265,20 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
       endRequested = output === total;
       opts.onTime(output);
       // Coalesce drag bursts; only the latest seek gets sent to the decoder.
-      cancelAnimationFrame(seekFrame);
+      if (seekFrame !== undefined) cancelAnimationFrame(seekFrame);
       cancel();
       pauseAudio();
-      seekFrame = requestAnimationFrame(() => seekSourceTime(seekSource(time, output)));
+      const chosen = output;
+      seekFrame = requestAnimationFrame(() => {
+        seekFrame = undefined;
+        seekSourceTime(seekSource(time, chosen));
+      });
     },
     dispose() {
       disposed = true;
       generation++;
-      cancelAnimationFrame(seekFrame);
+      if (seekFrame !== undefined) cancelAnimationFrame(seekFrame);
+      seekFrame = undefined;
       cancel();
       for (const [name, fn] of listeners) video.removeEventListener(name, fn);
       video.pause();

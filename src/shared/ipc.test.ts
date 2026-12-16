@@ -63,6 +63,13 @@ function registerVersionHandler(transport: ReturnType<typeof createTransport>) {
       'capture:regionCancelled': { parseArgs: noArgs, handle: () => undefined },
       'av:openPrivacySettings': { parseArgs: notUsedHere, handle: notUsedHere },
       'avrec:nextCommand': { parseArgs: noArgs, handle: notUsedHere },
+      'export:start': { parseArgs: notUsedHere, handle: notUsedHere },
+      'export:status': { parseArgs: noArgs, handle: notUsedHere },
+      'export:cancel': { parseArgs: noArgs, handle: notUsedHere },
+      'export:openResult': { parseArgs: notUsedHere, handle: notUsedHere },
+      'export:workerInit': { parseArgs: noArgs, handle: notUsedHere },
+      'export:workerFrame': { parseArgs: notUsedHere, handle: notUsedHere },
+      'export:workerDone': { parseArgs: notUsedHere, handle: notUsedHere },
       'avrec:clockPing': { parseArgs: noArgs, handle: notUsedHere },
       'avrec:post': { parseArgs: notUsedHere, handle: notUsedHere },
       // Project channels are covered by src/main/project/ipcHandlers.test.ts.

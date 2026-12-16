@@ -4,7 +4,7 @@
  */
 import { spawn, execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -15,8 +15,9 @@ import { createDefaultProject } from '../../domain/model';
 const run = promisify(execFile);
 const requireHere = createRequire(import.meta.url);
 const enabled = process.env['FOCUSCAST_PREVIEW_SMOKE'] === '1';
+const exportSmoke = process.env['FOCUSCAST_SMOKE_EXPORT'] === '1';
 
-it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays through a cut and closes', { timeout: 45000 }, async () => {
+it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays through a cut and closes', { timeout: 100000 }, async () => {
   if (!existsSync('out/main/index.js')) throw new Error('Run npm run build before the Electron preview smoke test');
   const dir = await mkdtemp(join(tmpdir(), 'focuscast-preview-smoke-'));
   const media = join(dir, 'media');
@@ -25,6 +26,13 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
   const ffmpeg = process.env['FOCUSCAST_SMOKE_FFMPEG'] ?? (process.platform === 'win32'
     ? resolve('resources', 'ffmpeg', 'ffmpeg.exe') : 'ffmpeg');
   try {
+    if (exportSmoke) {
+      const binary = ffmpeg === 'ffmpeg' ? (await run('which', [ffmpeg])).stdout.trim() : resolve(ffmpeg);
+      const dir_ = join(dir, 'resources', 'ffmpeg');
+      await mkdir(dir_, { recursive: true });
+      const bin = join(dir_, 'ffmpeg.exe');
+      if (process.platform === 'win32') await copyFile(binary, bin); else await symlink(binary, bin);
+    }
     await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30',
       '-t', '6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '15', '-movflags', '+faststart', join(media, 'screen.mp4')]);
     const p = createDefaultProject({ duration: 6, media: { screen: 'media/screen.mp4' },
@@ -57,7 +65,7 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
       const child = spawn(electron, [...args, 'scripts/preview-smoke-app.cjs'], { env, windowsHide: true });
       let stdout = '';
       let stderr = '';
-      const timer = setTimeout(() => child.kill(), 30000);
+      const timer = setTimeout(() => child.kill(), exportSmoke ? 90000 : 30000);
       child.stdout.on('data', (b: Buffer) => { stdout += b.toString(); });
       child.stderr.on('data', (b: Buffer) => { stderr += b.toString(); });
       child.on('error', (err) => { clearTimeout(timer); reject(err); });
@@ -65,6 +73,26 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
     });
     expect(result.stdout, result.stderr).toContain('PREVIEW_E2E_PASS');
     expect(result.stdout, result.stderr).not.toContain('PREVIEW_E2E_FAIL');
+    if (exportSmoke) {
+      expect(result.stdout, result.stderr).toContain('EXPORT_E2E_PASS');
+      const probe = process.env['FOCUSCAST_SMOKE_FFPROBE'] ?? (process.platform === 'win32'
+        ? resolve('resources', 'ffmpeg', 'ffprobe.exe') : 'ffprobe');
+      const inspect = async (ext: string) => JSON.parse((await run(probe, ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', join(dir, `FocusCast.${ext}`)])).stdout) as {
+        streams: Array<{ codec_name: string; width?: number; height?: number; nb_frames?: string }>; format: { duration: string };
+      };
+      const mp4 = await inspect('mp4');
+      expect(mp4.streams).toEqual(expect.arrayContaining([
+        expect.objectContaining({ codec_name: 'h264', width: 1920, height: 1080 }),
+        expect.objectContaining({ codec_name: 'aac' }),
+      ]));
+      expect(Math.abs(Number(mp4.format.duration) - 0.45)).toBeLessThanOrEqual(1 / 30);
+      const gif = await inspect('gif');
+      expect(gif.streams[0]).toMatchObject({ codec_name: 'gif', width: 320 });
+      expect(Math.abs(Number(gif.format.duration) - 0.45)).toBeLessThanOrEqual(1 / 15);
+      const files = await readdir(dir);
+      expect(files).not.toContain('Cancelled.mp4');
+      expect(files.some((x) => x.startsWith('.focuscast-export-'))).toBe(false);
+    }
     // Linux headless may report the absent display after all assertions/cleanup have completed.
     const knownHeadlessExit = process.platform === 'linux' && /Couldn't find per display information/.test(result.stderr);
     expect(result.code === 0 || knownHeadlessExit, result.stderr).toBe(true);

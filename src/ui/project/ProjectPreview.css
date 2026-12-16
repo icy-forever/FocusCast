@@ -27,7 +27,7 @@
   cursor: pointer;
 }
 .project-preview button:disabled { opacity: 0.45; cursor: default; }
-.project-preview__workspace { display:grid; grid-template-rows:minmax(320px, 1fr) auto; gap:12px; min-width:0; }
+.project-preview__workspace { display:grid; grid-template-rows:minmax(320px, 1fr) auto auto; gap:12px; min-width:0; }
 .project-preview__stage canvas[data-pick=true] { cursor:crosshair; }
 .project-preview__focus { width:100%; height:100%; position:absolute; pointer-events:none; }
 .project-preview__workbench {

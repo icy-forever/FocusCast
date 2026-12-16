@@ -22,6 +22,7 @@ import { constants as fsConstants } from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import path from 'node:path';
 import { CURRENT_FORMAT_VERSION, parseProject, type ProjectIssue, type ProjectModel } from '../../domain/model';
+import { deepClone } from '../../domain/util/clone';
 import { MIGRATIONS, migrateToCurrent, type Migration } from '../../domain/migrations';
 import {
   isRequiredMedia,
@@ -179,6 +180,7 @@ export interface ProjectStore {
   getPaths(projectId: string): ProjectPaths | undefined;
   /** Resolve a previously opened/finalized local media reference for main-process use. */
   resolveMedia(projectId: string, key: MediaKey): Promise<string | undefined>;
+  snapshot(projectId: string): ProjectModel | undefined;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -192,6 +194,7 @@ interface Entry {
   readonly scheduler: AutosaveScheduler<ProjectModel>;
   finalized: boolean;
   mediaRefs?: Readonly<Partial<Record<MediaKey, string>>>;
+  latest?: ProjectModel;
 }
 
 /** A valid project read from disk, on its way to being opened. */
@@ -373,6 +376,7 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
     const validated = validateForWrite(project);
     if (!validated.ok) return { ok: false, reason: 'invalid', errors: validated.errors };
     // The parsed copy shares nothing with the caller, so later mutations cannot leak into a save.
+    entry.latest = validated.project;
     entry.scheduler.markDirty(validated.project);
     return { ok: true };
   };
@@ -449,6 +453,7 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
 
     const entry = entriesByKey.get(candidate.key) ?? register(candidate.dir, true);
     rememberMedia(entry, candidate.project);
+    entry.latest = deepClone(candidate.project);
     return {
       ok: true,
       projectId: entry.id,
@@ -778,6 +783,11 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
       } catch {
         return undefined;
       }
+    },
+
+    snapshot(projectId) {
+      const entry = entries.get(projectId);
+      return entry?.finalized && entry.latest ? deepClone(entry.latest) : undefined;
     },
 
     getPaths(projectId) {
