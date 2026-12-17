@@ -4,6 +4,7 @@ import { deepClone } from '../../domain/util/clone';
 import { nextSceneSnapshot } from './editorSnapshots';
 import { buildProjectScene } from '../../render/projectScene';
 import type { InputEvent } from '../../domain/input/events';
+import { applyPointerStylePatch, pickPointerStyle } from '../../domain/pointerAppearance';
 
 function project() {
   return createDefaultProject({ duration: 12, media: { screen: 'media/screen.mp4' }, inputLogRef: 'events.jsonl',
@@ -50,4 +51,23 @@ describe('confirmed cursor size is distinct from scene construction inputs', () 
     const error = Math.hypot((hotspot!.x * .8 + .13 - .47) * 1920, (hotspot!.y * .86 + .08 - .38) * 1080);
     expect(error).toBeLessThanOrEqual(1);
   });
+});
+
+it('#25 late-bound paint produces exactly the export state; legacy size-only callers still redraw from a structural snapshot', () => {
+  const base = project();
+  const changed = { ...base, style: applyPointerStylePatch(base.style, {
+    cursor: { style: 'ring', fill: '#F35622', stroke: '#211814', shadow: .61, press: .27, hotspot: { x: 1.5, y: -2.5 } },
+    clickEffect: { style: 'solid', rightColor: '#FEDCAA', duration: .9 },
+  }) };
+  expect(nextSceneSnapshot(base, changed, true)).toBe(base);
+  expect(nextSceneSnapshot(base, changed)).toBe(changed);
+  expect(nextSceneSnapshot(base, { ...changed, style: { ...changed.style, cursor: { ...changed.style.cursor, smoothing: 36 } } }, true))
+    .not.toBe(base);
+  const events = [{ type: 'down', t: 1.5, x: .68, y: .38, button: 'right', outside: false }] as const;
+  const preview = buildProjectScene(base, events);
+  const exportScene = buildProjectScene(changed, events);
+  for (const t of [0, 1.6, 1.5, 1.6, 3.1, 1.5, 9]) {
+    expect(preview.frameAt(t, 1080, 'export', pickPointerStyle(changed.style)))
+      .toEqual(exportScene.frameAt(t, 1080, 'export'));
+  }
 });

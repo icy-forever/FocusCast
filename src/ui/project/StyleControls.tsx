@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import type { Style } from '../../domain/model';
+import { applyPointerStylePatch } from '../../domain/pointerAppearance';
+import { CursorStudio } from './CursorStudio';
 import { WALLPAPERS } from '../../render/wallpapers';
 
 interface NumProps { readonly label: string; readonly value: number; readonly min: number; readonly max: number;
@@ -14,16 +17,19 @@ function Flag({ label, value, set }: { readonly label: string; readonly value: b
   return <label><input type="checkbox" checked={value} onChange={(e) => set(e.currentTarget.checked)} />{label}</label>;
 }
 
-export function StyleControls({ style, change, chooseBackground }: { readonly style: Style; readonly change: (next: Style) => void; readonly chooseBackground: () => void }) {
+export function StyleControls({ style, change, chooseBackground, showCursor = true }: {
+  readonly style: Style; readonly change: (next: Style) => void;
+  readonly chooseBackground: () => void; readonly showCursor?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
   const update = (patch: Partial<Style>) => change({ ...style, ...patch });
   const frame = (patch: Partial<Style['frame']>) => update({ frame: { ...style.frame, ...patch } });
   const shadow = (patch: Partial<Style['frame']['shadow']>) => frame({ shadow: { ...style.frame.shadow, ...patch } });
   const follow = (patch: Partial<Style['cameraFollow']>) => update({ cameraFollow: { ...style.cameraFollow, ...patch } });
-  const cursor = (patch: Partial<Style['cursor']>) => update({ cursor: { ...style.cursor, ...patch } });
   const click = (patch: Partial<Style['clickEffect']>) => update({ clickEffect: { ...style.clickEffect, ...patch } });
   const spot = (patch: Partial<Style['spotlight']>) => update({ spotlight: { ...style.spotlight, ...patch } });
   const bg = style.background;
-  return <details className="timeline__inspector">
+  return <details className="timeline__inspector" onToggle={(e) => setOpen(e.currentTarget.open)}>
     <summary>画面风格与镜头细节</summary>
     <fieldset className="timeline__actions"><legend>背景、留白和边框</legend>
       <label>背景 <select value={bg.type} onChange={(e) => {
@@ -84,19 +90,8 @@ export function StyleControls({ style, change, chooseBackground }: { readonly st
       <NumberSetting label="模糊强度 (%)" min={0} max={100} step={1} value={Math.round(style.motionBlur.intensity * 100)}
         set={(v) => update({ motionBlur: { ...style.motionBlur, intensity: v / 100 } })} />
     </fieldset>
-    <fieldset className="timeline__actions"><legend>光标、点击和聚光灯</legend>
-      <Flag label="隐藏光标" value={style.cursor.hidden} set={(hidden) => cursor({ hidden })} />
-      <label>光标皮肤 <select value={style.cursor.style} onChange={(e) => cursor({ style: e.currentTarget.value as Style['cursor']['style'] })}>
-        <option value="system">系统样式</option><option value="macos">macOS 风格</option><option value="windows">Windows 风格</option><option value="dot">圆点</option>
-      </select></label>
-      <small>光标大小可以直接在预览下方调整。</small>
-      <NumberSetting label="光标平滑" min={0} max={100} step={1} value={style.cursor.smoothing} set={(smoothing) => cursor({ smoothing })} />
-      <Flag label="闲置隐藏" value={style.cursor.idleHide.enabled} set={(enabled) => cursor({ idleHide: { ...style.cursor.idleHide, enabled } })} />
-      <label>点击效果 <select value={style.clickEffect.style} onChange={(e) => click({ style: e.currentTarget.value as Style['clickEffect']['style'] })}>
-        <option value="none">无</option><option value="ripple">波纹</option><option value="solid">实心高亮</option>
-      </select></label>
-      <label>左键颜色 <input type="color" value={style.clickEffect.leftColor.slice(0, 7)} onChange={(e) => click({ leftColor: e.currentTarget.value })} /></label>
-      <label>右键颜色 <input type="color" value={style.clickEffect.rightColor.slice(0, 7)} onChange={(e) => click({ rightColor: e.currentTarget.value })} /></label>
+    {showCursor && open && <CursorStudio style={style} onCommit={(patch) => change(applyPointerStylePatch(style, patch))} />}
+    <fieldset className="timeline__actions"><legend>点击音效与聚光灯</legend>
       <Flag label="点击音效" value={style.clickEffect.sound.enabled} set={(enabled) => click({ sound: { ...style.clickEffect.sound, enabled } })} />
       {style.clickEffect.sound.enabled && <label>声音 <select value={style.clickEffect.sound.id} onChange={(e) => click({
         sound: { ...style.clickEffect.sound, id: e.currentTarget.value as Style['clickEffect']['sound']['id'] },
