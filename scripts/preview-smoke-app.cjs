@@ -10,7 +10,7 @@ app.setPath('userData', path.join(fixture, 'userdata'));
 if (process.env.FOCUSCAST_SMOKE_CATALOG === '1') app.setPath('videos', path.join(fixture, 'videos'));
 dialog.showOpenDialog = async (_win, options) => ({ canceled: false, filePaths: [
   options?.title === '选择背景图片' ? path.join(fixture, 'synthetic-background.png') :
-    options?.properties?.includes('openFile') ? path.join(fixture, 'FocusCast-preset.json') : fixture,
+    options?.properties?.includes('openFile') ? path.join(fixture, 'Dotcue-preset.json') : fixture,
 ] });
 let saves = 0;
 dialog.showSaveDialog = async (_win, options) => ({ canceled: false,
@@ -167,7 +167,7 @@ app.on('browser-window-created', async (_event, window) => {
         await button('导出 JSON');
         const ready = async () => {
           for (let i=0;i<60;i++) {
-            try { return JSON.parse(await readFile(path.join(fixture,'FocusCast-preset.json'),'utf8')); } catch {}
+            try { return JSON.parse(await readFile(path.join(fixture,'Dotcue-preset.json'),'utf8')); } catch {}
             await new Promise(r=>setTimeout(r,35));
           }
           throw Error('No saved preset JSON');
@@ -284,7 +284,7 @@ app.on('browser-window-created', async (_event, window) => {
           if (select.value !== 'mp4') throw Error('Unexpected default export format');
         })()`);
         await button('保存导出…');
-        await probe("document.querySelector('.export-panel').innerText.includes('已导出 FocusCast.mp4')", 24000);
+        await probe("document.querySelector('.export-panel').innerText.includes('已导出 Dotcue.mp4')", 24000);
         assert.equal((await readdir(fixture)).some(x => x.startsWith('.focuscast-export-')), false,
           'completed state must not be visible before cleanup finishes');
         for (const frame of comparisonFrames) assert.equal(exportHashes.get(frame), previewHashes.get(frame),
@@ -300,7 +300,7 @@ app.on('browser-window-created', async (_event, window) => {
           width.dispatchEvent(new Event('input',{bubbles:true}));
         })()`);
         await button('保存导出…');
-        await probe("document.querySelector('.export-panel').innerText.includes('已导出 FocusCast.gif')", 24000);
+        await probe("document.querySelector('.export-panel').innerText.includes('已导出 Dotcue.gif')", 24000);
         await evalIn(`(() => {
           const settings = document.querySelector('.export-panel select');
           Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(settings,'mp4');

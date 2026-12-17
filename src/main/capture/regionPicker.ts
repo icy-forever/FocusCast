@@ -14,6 +14,7 @@
 import { BrowserWindow, screen, type Display, type WebContents, type WebPreferences } from 'electron';
 import type { PickRegionRequest, Rect } from '../../shared/capture';
 import { buildRegionPickerUrl } from '../../shared/regionPickerRoute';
+import { appWindowBrand } from '../windowBranding';
 import { relativeDipToPhysical } from './regionPickerArgs';
 import { displayPhysicalBounds } from './sources';
 
@@ -69,6 +70,7 @@ export function createRegionPicker(options: RegionPickerOptions): RegionPickerSe
     const displayPhysical = displayPhysicalBounds(display, screen);
     const win = new BrowserWindow({
       ...display.bounds,
+      ...appWindowBrand('region'),
       show: false,
       frame: false,
       transparent: true,
@@ -81,7 +83,6 @@ export function createRegionPicker(options: RegionPickerOptions): RegionPickerSe
       fullscreenable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
-      title: '选择录制区域',
       webPreferences: options.webPreferences(),
     });
     win.setAlwaysOnTop(true, 'screen-saver');

@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, protocol, screen, session, shell } from 'electron';
 import { registerInvokeHandlers } from '../shared/ipc';
-import { BRAND } from '../shared/brand';
+import { applyBrandAboutPanel, appWindowBrand } from './windowBranding';
 import { PREVIEW_MEDIA_SCHEME } from '../shared/preview';
 import {
   createCapabilitiesCache,
@@ -79,8 +79,7 @@ function createMainWindow(): BrowserWindow {
     minWidth: 960,
     minHeight: 600,
     show: false,
-    title: BRAND.name,
-    backgroundColor: BRAND.windowBackground,
+    ...appWindowBrand(),
     autoHideMenuBar: true,
     webPreferences: secureWebPreferences(PRELOAD_PATH),
   });
@@ -94,6 +93,7 @@ function createMainWindow(): BrowserWindow {
 }
 
 void app.whenReady().then(() => {
+  applyBrandAboutPanel();
   const diagnostics = createDiagnostics(join(app.getPath('userData'), 'logs', 'focuscast.jsonl'));
   installNetworkGuardForAllSessions(session.defaultSession, { devServerOrigin, appSchemes: [PREVIEW_MEDIA_SCHEME] },
     () => diagnostics.report('network_request_blocked'));
