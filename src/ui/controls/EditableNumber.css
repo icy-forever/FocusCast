@@ -1,0 +1,34 @@
+.editable-number {
+  display: grid; gap: 2px; min-width: 0;
+  background: var(--bg-1); color: var(--fg-0);
+}
+.editable-number__line {
+  display: flex; align-items: center; min-width: 0; gap: 10px; flex-wrap: wrap;
+}
+.editable-number__label { font-weight: 630; white-space: nowrap; }
+.editable-number__rail { flex: 1 1 96px; min-width: 64px; cursor: ew-resize; touch-action: none; height: 28px; }
+.editable-number__rail[data-disabled='true'] { cursor: default; }
+.editable-number__slider {
+  appearance: none; width: 100%; height: 28px; margin: 0; pointer-events: none;
+  border-radius: var(--r-sm); background: transparent; cursor: ew-resize; touch-action: none;
+}
+.editable-number__slider::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 3px; background: linear-gradient(90deg,
+    var(--accent) 0 var(--value-position), var(--line-strong) var(--value-position) 100%);
+}
+.editable-number__slider::-webkit-slider-thumb {
+  appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%;
+  background: var(--fg-0); border: 2px solid var(--bg-1); box-shadow: 0 0 0 1px var(--accent-track);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.editable-number__rail:active .editable-number__slider::-webkit-slider-thumb { background: var(--accent); transform: scale(1.12); }
+.editable-number__slider:disabled { opacity: .5; cursor: default; }
+.editable-number :is(button, input):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.editable-number .editable-number__value {
+  min-width: 68px; font: 12px/1.2 var(--font-mono); font-variant-numeric: tabular-nums;
+}
+.editable-number__exact { display: flex; gap: 4px; }
+.editable-number__exact input { width: 76px; text-align: right; font-family: var(--font-mono); }
+.editable-number__help { color: var(--fg-2); font-size: 11px; white-space: normal; }
+.editable-number[data-draft='true'] .editable-number__help { color: var(--accent); }
+.editable-number__error { color: var(--warn); }

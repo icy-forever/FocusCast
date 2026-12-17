@@ -1,6 +1,7 @@
 import type { ScreenTiming } from '../../domain/screenTiming';
 import type { TimeMapper } from '../../domain/timeMapper';
 import type { PreviewSound } from './previewAudio';
+import { createPreviewQuality } from './previewQuality';
 
 export type SourceAction =
   | { readonly type: 'frame'; readonly output: number; readonly speed: number }
@@ -42,6 +43,7 @@ interface DriverOptions {
   readonly time: TimeMapper;
   readonly timing: ScreenTiming;
   readonly initialOutput?: number;
+  readonly sourceFps?: number;
   readonly sound: PreviewSound;
   readonly draw: (source: number, shortEdge: number) => void;
   readonly onTime: (output: number) => void;
@@ -50,8 +52,6 @@ interface DriverOptions {
   readonly onQuality: (shortEdge: number) => void;
 }
 
-const DEFAULT_SHORT_EDGE = 1080;
-const TIERS = [DEFAULT_SHORT_EDGE, 720, 480] as const;
 const EPS = 1e-6;
 const HAVE_CURRENT_DATA = 2;
 
@@ -77,8 +77,7 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
   let disposed = false;
   let cancelFrame: (() => void) | undefined;
   let seekFrame: number | undefined;
-  let quality = 0;
-  let slowFrames = 0;
+  const quality = createPreviewQuality();
   let lastSource = -1;
   let buffering = false;
   let endRequested = false;
@@ -112,6 +111,7 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
 
   function pause(): void {
     wantsPlay = false;
+    quality.resetCadence();
     video.pause();
     pauseAudio();
     cancel();
@@ -136,15 +136,10 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
     }
     if (video.playbackRate !== action.speed) video.playbackRate = action.speed;
     const start = performance.now();
-    opts.draw(source, TIERS[quality]!);
-    const spent = performance.now() - start;
-    if (wantsPlay) {
-      slowFrames = spent > 30 ? slowFrames + 1 : Math.max(slowFrames - 1, 0);
-      if (slowFrames >= 8 && quality < TIERS.length - 1) {
-        quality++;
-        slowFrames = 0;
-        opts.onQuality(TIERS[quality]!);
-      }
+    opts.draw(source, quality.shortEdge);
+    if (wantsPlay && !video.paused && !buffering) {
+      const next = quality.observe(start, performance.now() - start, (opts.sourceFps ?? 30) * action.speed);
+      if (next !== undefined) opts.onQuality(next);
     }
     syncAudio(source, action.speed);
     output = endRequested ? total : action.output;
@@ -212,6 +207,7 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
 
   function seekSourceTime(source: number): void {
     generation++;
+    quality.resetCadence();
     cancel();
     pauseAudio();
     seekFloor = source;
@@ -225,7 +221,7 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
 
   const onMetadata = () => seekSourceTime(pendingSource === undefined ? seekSource(time, output) : seekFloor);
   const onReady = () => completeSeek();
-  const onWaiting = () => { buffering = true; pauseAudio(); };
+  const onWaiting = () => { buffering = true; quality.resetCadence(); pauseAudio(); };
   const onPlaying = () => {
     buffering = false;
     frames();

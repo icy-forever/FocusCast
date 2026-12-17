@@ -4,7 +4,7 @@ import type { ExportOptions, ExportStatus } from '../../shared/export';
 type MP4 = Extract<ExportOptions, { format: 'mp4' }>;
 type GIF = Extract<ExportOptions, { format: 'gif' }>;
 
-export function ExportPanel({ projectId, duration, beforeStart }: { readonly projectId: string; readonly duration: number; readonly beforeStart: () => Promise<boolean> }) {
+export function ExportPanel({ duration, runExport }: { readonly duration: number; readonly runExport: (choice: ExportOptions) => Promise<ExportStatus | null> }) {
   const [format, setFormat] = useState<'mp4' | 'gif'>('mp4');
   const [resolution, setResolution] = useState<MP4['shortEdge']>(1080);
   const [fps, setFps] = useState<MP4['fps']>(30);
@@ -33,11 +33,12 @@ export function ExportPanel({ projectId, duration, beforeStart }: { readonly pro
     setChoosing(true);
     setIssue('');
     try {
-      if (!await beforeStart()) { setIssue('有编辑尚未保存，请先解决保存错误。'); return; }
       const choice: ExportOptions = format === 'mp4'
         ? { format, shortEdge: resolution, fps, quality, muteSpeed }
         : { format, width: Math.max(320, Math.min(1920, Math.round(width))), fps: gifFps };
-      setStatus(await window.api.invoke('export:start', projectId, choice));
+      const result = await runExport(choice);
+      if (result === null) { setIssue('有编辑尚未保存，请重试保存后导出。'); return; }
+      setStatus(result);
     } catch {
       setIssue('导出请求未完成，请检查工程和本机媒体组件。');
     } finally { setChoosing(false); }

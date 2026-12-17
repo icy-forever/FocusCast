@@ -89,7 +89,7 @@ export function StyleControls({ style, change, chooseBackground }: { readonly st
       <label>光标皮肤 <select value={style.cursor.style} onChange={(e) => cursor({ style: e.currentTarget.value as Style['cursor']['style'] })}>
         <option value="system">系统样式</option><option value="macos">macOS 风格</option><option value="windows">Windows 风格</option><option value="dot">圆点</option>
       </select></label>
-      <NumberSetting label="光标大小" min={0.5} max={4} step={0.1} value={style.cursor.size} set={(size) => cursor({ size })} />
+      <small>光标大小可以直接在预览下方调整。</small>
       <NumberSetting label="光标平滑" min={0} max={100} step={1} value={style.cursor.smoothing} set={(smoothing) => cursor({ smoothing })} />
       <Flag label="闲置隐藏" value={style.cursor.idleHide.enabled} set={(enabled) => cursor({ idleHide: { ...style.cursor.idleHide, enabled } })} />
       <label>点击效果 <select value={style.clickEffect.style} onChange={(e) => click({ style: e.currentTarget.value as Style['clickEffect']['style'] })}>
