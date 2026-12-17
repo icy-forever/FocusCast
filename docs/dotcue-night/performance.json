@@ -1,0 +1,341 @@
+{
+  "measurementEnvironment": "Same Debian x64 headless; Electron 45.6.1, Chromium 156.0.8078.129, Node 24.24.0 / npm 11, FFmpeg 7.1.6, ANGLE SwiftShader without physical GPU. No capture.",
+  "fixture": "Same synthetic 1920×1080 ×30 fps H.264 with tone, 8 s / 600 s; comparable source but different preexisting number blur vs new slider drag interaction.",
+  "data": {
+    "base-short": {
+      "electron": "45.6.1",
+      "chromium": "156.0.8078.129",
+      "gpu": null,
+      "viewport": [
+        1440,
+        900
+      ],
+      "dpr": 1,
+      "renderer": "Chromium",
+      "mode": "number box (baseline)",
+      "instrumented": true,
+      "entryMs": 436,
+      "firstMs": 1375.9,
+      "idle": {
+        "cpuPercent": 8.41,
+        "aggregateRssMiB": 736.91,
+        "processes": 5,
+        "windowMs": 2405.8,
+        "draws": 0,
+        "fps": 0,
+        "decodedFrames": 0,
+        "decoderDrops": 0,
+        "tiers": [],
+        "mediaClockDriftMs": {
+          "n": 0
+        }
+      },
+      "playing": {
+        "cpuPercent": 76.65,
+        "aggregateRssMiB": 795.96,
+        "processes": 5,
+        "windowMs": 2453.9,
+        "draws": 8,
+        "fps": 3.26,
+        "decodedFrames": 86,
+        "decoderDrops": 23,
+        "tiers": [
+          1080
+        ],
+        "mediaClockDriftMs": {
+          "n": 4,
+          "p50": 349.86,
+          "p95": 366.5,
+          "max": 366.5
+        }
+      },
+      "timings": {},
+      "oldNumber": {
+        "latencyMs": {
+          "n": 12,
+          "p50": 365.3,
+          "p95": 557.5,
+          "max": 557.5
+        },
+        "resourceBuilds": {
+          "scene": 12,
+          "cursorTrack": 12,
+          "camera": 12,
+          "compositor": 12,
+          "transport": 12,
+          "audio": 12,
+          "glRequests": 12
+        },
+        "updates": 12,
+        "firstCommitPaused": true
+      }
+    },
+    "base-long": {
+      "electron": "45.6.1",
+      "chromium": "156.0.8078.129",
+      "gpu": null,
+      "viewport": [
+        960,
+        600
+      ],
+      "dpr": 1,
+      "renderer": "Chromium",
+      "mode": "number box (baseline)",
+      "instrumented": true,
+      "entryMs": 254,
+      "firstMs": 804.3,
+      "idle": {
+        "cpuPercent": 9.71,
+        "aggregateRssMiB": 806.47,
+        "processes": 5,
+        "windowMs": 2446.7,
+        "draws": 0,
+        "fps": 0,
+        "decodedFrames": 0,
+        "decoderDrops": 0,
+        "tiers": [],
+        "mediaClockDriftMs": {
+          "n": 0
+        }
+      },
+      "playing": {
+        "cpuPercent": 77.89,
+        "aggregateRssMiB": 889.68,
+        "processes": 5,
+        "windowMs": 2406.8,
+        "draws": 8,
+        "fps": 3.32,
+        "decodedFrames": 72,
+        "decoderDrops": 42,
+        "tiers": [
+          1080
+        ],
+        "mediaClockDriftMs": {
+          "n": 2,
+          "p50": 65.55,
+          "p95": 101.49,
+          "max": 101.49
+        }
+      },
+      "timings": {},
+      "oldNumber": {
+        "latencyMs": {
+          "n": 12,
+          "p50": 364.2,
+          "p95": 493.4,
+          "max": 493.4
+        },
+        "resourceBuilds": {
+          "scene": 12,
+          "cursorTrack": 12,
+          "camera": 12,
+          "compositor": 12,
+          "transport": 12,
+          "audio": 12,
+          "glRequests": 12
+        },
+        "updates": 12,
+        "firstCommitPaused": true
+      }
+    },
+    "impl-short": {
+      "electron": "45.6.1",
+      "chromium": "156.0.8078.129",
+      "gpu": null,
+      "viewport": [
+        1440,
+        900
+      ],
+      "dpr": 1,
+      "renderer": "Chromium",
+      "mode": "real slider",
+      "instrumented": true,
+      "entryMs": 288,
+      "firstMs": 1527,
+      "idle": {
+        "cpuPercent": 18.16,
+        "aggregateRssMiB": 771.2,
+        "processes": 5,
+        "windowMs": 2406.3,
+        "draws": 0,
+        "fps": 0,
+        "decodedFrames": 0,
+        "decoderDrops": 0,
+        "tiers": [],
+        "mediaClockDriftMs": {
+          "n": 0
+        }
+      },
+      "playing": {
+        "cpuPercent": 76.62,
+        "aggregateRssMiB": 800.66,
+        "processes": 5,
+        "windowMs": 2513.7,
+        "draws": 9,
+        "fps": 3.58,
+        "decodedFrames": 71,
+        "decoderDrops": 33,
+        "tiers": [
+          1080,
+          720
+        ],
+        "mediaClockDriftMs": {
+          "n": 6,
+          "p50": 190.06,
+          "p95": 427.3,
+          "max": 427.3
+        }
+      },
+      "timings": {
+        "undoMs": 150,
+        "cancelMs": {
+          "Escape": 78.4,
+          "blur": 51.1,
+          "pointercancel": 48.1,
+          "lostpointercapture": 41.6
+        }
+      },
+      "drag": {
+        "latencyMs": {
+          "n": 12,
+          "p50": 152.1,
+          "p95": 229.5,
+          "max": 229.5
+        },
+        "resourceBuilds": {
+          "scene": 0,
+          "cursorTrack": 0,
+          "camera": 0,
+          "compositor": 0,
+          "transport": 0,
+          "audio": 0,
+          "glRequests": 0
+        },
+        "updatesDuring": 0,
+        "updatesCommit": 1,
+        "updatesUndo": 1,
+        "historiesDuring": 0,
+        "historiesCommit": 1,
+        "commitPaintAlreadyVisible": true
+      },
+      "reopen": {
+        "size": 3.625,
+        "shortEdge": 1080,
+        "sameFramePixels": true
+      },
+      "export": {
+        "mp4": {
+          "capturedFrames": 3,
+          "previewFrameHashMatch": true
+        },
+        "gif": {
+          "capturedFrames": 3,
+          "previewFrameHashMatch": true
+        },
+        "files": {
+          "mp4": "Dotcue.mp4",
+          "gif": "Dotcue.gif"
+        },
+        "sizeOnDisk": 3.625,
+        "cancelledCleanly": true
+      },
+      "formats": {
+        "fullyDecoded": true,
+        "mp4": "H.264/AAC 1920×1080",
+        "gif": "GIF 1920×1080",
+        "mp4Seconds": 0.6,
+        "gifSeconds": 0.6
+      }
+    },
+    "impl-long": {
+      "electron": "45.6.1",
+      "chromium": "156.0.8078.129",
+      "gpu": null,
+      "viewport": [
+        960,
+        600
+      ],
+      "dpr": 1,
+      "renderer": "Chromium",
+      "mode": "real slider",
+      "instrumented": true,
+      "entryMs": 272,
+      "firstMs": 1356.4,
+      "idle": {
+        "cpuPercent": 16.17,
+        "aggregateRssMiB": 821.52,
+        "processes": 5,
+        "windowMs": 2411.6,
+        "draws": 0,
+        "fps": 0,
+        "decodedFrames": 0,
+        "decoderDrops": 0,
+        "tiers": [],
+        "mediaClockDriftMs": {
+          "n": 0
+        }
+      },
+      "playing": {
+        "cpuPercent": 75.99,
+        "aggregateRssMiB": 863.02,
+        "processes": 5,
+        "windowMs": 2513.7,
+        "draws": 7,
+        "fps": 2.78,
+        "decodedFrames": 84,
+        "decoderDrops": 38,
+        "tiers": [
+          1080,
+          720
+        ],
+        "mediaClockDriftMs": {
+          "n": 6,
+          "p50": 319.41,
+          "p95": 538.96,
+          "max": 538.96
+        }
+      },
+      "timings": {
+        "undoMs": 91.7,
+        "cancelMs": {
+          "Escape": 22.6,
+          "blur": 27.1,
+          "pointercancel": 45.4,
+          "lostpointercapture": 135.4
+        }
+      },
+      "drag": {
+        "latencyMs": {
+          "n": 12,
+          "p50": 97.3,
+          "p95": 141.5,
+          "max": 141.5
+        },
+        "resourceBuilds": {
+          "scene": 0,
+          "cursorTrack": 0,
+          "camera": 0,
+          "compositor": 0,
+          "transport": 0,
+          "audio": 0,
+          "glRequests": 0
+        },
+        "updatesDuring": 0,
+        "updatesCommit": 1,
+        "updatesUndo": 1,
+        "historiesDuring": 0,
+        "historiesCommit": 1,
+        "commitPaintAlreadyVisible": true
+      },
+      "reopen": {
+        "size": 3.625,
+        "shortEdge": 1080,
+        "sameFramePixels": true
+      },
+      "quality": {
+        "shortEdge": 720,
+        "pointerStillDrawn": true
+      }
+    }
+  }
+}

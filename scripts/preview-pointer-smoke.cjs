@@ -257,6 +257,10 @@ app.on('browser-window-created', (_event, win) => {
           firstCommitPaused:await e('document.querySelector(".project-preview__decoder").paused')};
       }else{
         await studioTool('指针');
+        if (await e("Boolean(document.querySelector('.cursor-studio__trial canvas'))")) {
+          // Measure the edit, not the creation of this separate opt-in preview surface.
+          await watch("Boolean(document.querySelector('.cursor-studio__trial canvas[data-trial-frame]'))");
+        }
         assert.equal(await sliderValue(),startSize);
         await e(`${get(input)}.focus()`);
         assert.equal(await e(`document.activeElement===${get(input)} && ${get(input)}.matches(':focus-visible')`),true);

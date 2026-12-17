@@ -24,8 +24,9 @@ inject('src/ui/project/previewTransport.ts', [
 ]);
 const paint = '      for (const pass of state.passes) pass.render(passFrame);';
 inject('src/render/compositor.ts', [
-  metric('  const gl = getWebGL2(canvas,', 'compositor'),
-  [paint, paint + "\n      " + hook + `('paint', {
+  ['  const gl = getWebGL2(canvas,',
+    "  if (typeof HTMLCanvasElement !== 'undefined' && canvas instanceof HTMLCanvasElement && canvas.closest('.project-preview__stage')) " + hook + "('compositor');\n  const gl = getWebGL2(canvas,"],
+  [paint, paint + "\n      if (typeof HTMLCanvasElement !== 'undefined' && canvas instanceof HTMLCanvasElement && canvas.closest('.project-preview__stage')) " + hook + `('paint', {
         size: ctx.style.cursor.size, drawn: ctx.pointer?.cursor?.size ?? null, shortEdge: Math.min(width, height),
         mediaTime: frame instanceof HTMLVideoElement ? frame.currentTime : null,
       });`],

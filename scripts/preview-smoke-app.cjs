@@ -126,7 +126,7 @@ app.on('browser-window-created', async (_event, window) => {
       const cutAfter = await probe(`document.querySelector('video').currentTime>3.4 && !document.querySelector('video').seeking && document.querySelector('video').currentTime`);
       await evalIn(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='暂停')?.click()`);
       assert.equal(await evalIn(`document.querySelector('video').paused`),true);
-      const button = (name) => evalIn(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent===${JSON.stringify(name)}).click()`);
+      const button = (name, within = 'button') => evalIn(`Array.from(document.querySelectorAll(${JSON.stringify(within)})).find(b=>b.textContent===${JSON.stringify(name)}).click()`);
       const useTool = (name) => evalIn(`(() => {
         const b=[...document.querySelectorAll('.studio-rail button')].find(b=>b.textContent.trim()===${JSON.stringify(name)});
         if (b && b.getAttribute('aria-pressed')!=='true') b.click();
@@ -162,12 +162,10 @@ app.on('browser-window-created', async (_event, window) => {
         assert.equal(await evalIn("document.querySelectorAll('.timeline__item').length"),2);
         await button('撤销');
         await probe("document.querySelector('canvas').width > document.querySelector('canvas').height");
-        await evalIn(`(() => {
-          const input = document.querySelector('[aria-label=预设名称]');
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'纯合成样式');
-          input.dispatchEvent(new Event('input',{bubbles:true}));
-        })()`);
-        await button('保存当前样式');
+        await evalIn("document.querySelector('[aria-label=预设名称]').focus()");
+        await wc.insertText('纯合成样式');
+        await probe("Array.from(document.querySelectorAll('.preset-panel button')).some(b=>b.textContent==='保存当前样式'&&!b.disabled)");
+        await button('保存当前样式','.preset-panel button');
         const custom = await probe("Array.from(document.querySelector('[aria-label=选择预设]').options).find(o=>o.textContent==='纯合成样式')?.value");
         await choose(custom);
         await button('导出 JSON');

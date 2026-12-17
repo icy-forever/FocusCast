@@ -1,0 +1,213 @@
+{
+  "environment": "Linux x64, Electron 45.6.1 / ANGLE SwiftShader. Segregated synthetic media; no real device probes.",
+  "workflow": {
+    "recordedProject": true,
+    "denseClick": 8.584,
+    "toolRetained": true,
+    "focus": {
+      "x": 0.7173677949605277,
+      "y": 0.4507648126118982
+    },
+    "nearEndAnchorErrorCssPx": 0,
+    "originalSize": 1.5,
+    "savedSize": 1.6,
+    "manualMarkers": 5,
+    "style": "dart",
+    "exported": [
+      "Dotcue.mp4",
+      "Dotcue.gif"
+    ],
+    "seconds": 0.85
+  },
+  "recorder": {
+    "environment": "linux",
+    "electron": "45.6.1",
+    "sizes": [
+      {
+        "viewport": [
+          1440,
+          900
+        ],
+        "dock": [
+          305.5,
+          10,
+          814,
+          92
+        ],
+        "side": "below",
+        "menu": [
+          448.75,
+          110,
+          752.75,
+          313.90625
+        ],
+        "dpr": 1
+      },
+      {
+        "viewport": [
+          1440,
+          900
+        ],
+        "dock": [
+          305.5,
+          799,
+          814,
+          92
+        ],
+        "side": "above",
+        "menu": [
+          448.75,
+          587,
+          752.75,
+          790.90625
+        ],
+        "dpr": 1
+      },
+      {
+        "viewport": [
+          960,
+          600
+        ],
+        "dock": [
+          65.5,
+          10,
+          814,
+          92
+        ],
+        "side": "below",
+        "menu": [
+          208.75,
+          110,
+          512.75,
+          313.90625
+        ],
+        "dpr": 1
+      },
+      {
+        "viewport": [
+          960,
+          600
+        ],
+        "dock": [
+          65.5,
+          499,
+          814,
+          92
+        ],
+        "side": "above",
+        "menu": [
+          208.75,
+          287,
+          512.75,
+          490.90625
+        ],
+        "dpr": 1
+      }
+    ],
+    "markerSourceSeconds": [
+      0.328,
+      3.035,
+      8.522,
+      8.584,
+      8.647
+    ],
+    "pauseMs": 2500,
+    "captureCount": 2,
+    "simulatedDenial": true,
+    "failedProjectFileWasAbsent": true
+  },
+  "studio": {
+    "studio": true,
+    "wide": {
+      "view": [
+        1440,
+        900
+      ],
+      "dpr": 1,
+      "mat": [
+        1114,
+        599.3125
+      ],
+      "image": [
+        1065.4444444444443,
+        599.3125
+      ],
+      "percent": 49.26961216135116,
+      "timeline": [
+        708.3125,
+        900
+      ],
+      "bottom": 900,
+      "editorPageScroll": 0
+    },
+    "compact": {
+      "view": [
+        960,
+        600
+      ],
+      "dpr": 1,
+      "mat": [
+        915,
+        335
+      ],
+      "image": [
+        595.5555555555555,
+        335
+      ],
+      "percent": 34.63734567901235,
+      "timeline": [
+        444,
+        600
+      ],
+      "bottom": 600,
+      "editorPageScroll": 0
+    }
+  },
+  "forced1_5": {
+    "studio": true,
+    "wide": {
+      "view": [
+        1440,
+        900
+      ],
+      "dpr": 1.5,
+      "mat": [
+        1114,
+        599.3021240234375
+      ],
+      "image": [
+        1065.425998263889,
+        599.3021240234375
+      ],
+      "percent": 49.267906153498444,
+      "timeline": [
+        708.3021240234375,
+        900.0000457763672
+      ],
+      "bottom": 900,
+      "editorPageScroll": 0
+    },
+    "compact": {
+      "view": [
+        960,
+        600
+      ],
+      "dpr": 1.5,
+      "mat": [
+        915,
+        335
+      ],
+      "image": [
+        595.5555555555555,
+        335
+      ],
+      "percent": 34.63734567901235,
+      "timeline": [
+        444,
+        600
+      ],
+      "bottom": 600,
+      "editorPageScroll": 0
+    }
+  }
+}

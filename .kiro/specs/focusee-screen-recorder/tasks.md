@@ -320,10 +320,12 @@
     - _Requirements: 2.4, 3.7, 22.2, 27.8_
     - 云端合成 Electron 打开、编辑、恢复、导出时监测实际会话请求：没有外部请求。CPU/GPU、设备同步、写盘时间等真实 Windows 基准未跑。使用 [真机验收表](../../../docs/windows-acceptance.md)。
     - #22：补齐 8 s / 600 s 同机前后测、手势历史和保存错误回归，以及 WebGL 同分辨率预览/导出。短片、长工程的可复测证据见 [实时指针](../../../docs/realtime-pointer.md)；云端软件图形不替代 Windows 真机，14.2 和 15 保留进行中。
+    - #27：已在整合分支同机复测并汇总；正式指针编辑未重建播放器，8 秒样本 P95 仍高于 200 ms，软件图形也未达到 30 fps。见 [整合验收与原始聚合](../../../docs/dotcue-night/RESULTS.md#性能与限制)。
 
 - [-] 15. Final Checkpoint - 全流程验收
   - 确保所有测试通过；完成一次"录制 → 自动后期 → 编辑 → 导出 MP4 和 GIF"的完整流程。有问题先询问用户。
   - Windows 已用受控窗口跑通录制、暂停恢复、自动缩放、剪切和 MP4/GIF 导出。合成音视频验证不能代替实机同步验收，见 [Windows 验收记录](../../../docs/windows-acceptance.md)。
+  - Dotcue 整合版已用同一合成录制走设备菜单、暂停打标、工程失败重试、时间轴回跳、改焦点、指针撤销、关闭重开与 MP4/GIF 全解码；本版的 Windows 实机录制未跑。见 [演示和复测记录](../../../docs/dotcue-night/RESULTS.md)。
 
 ## 界面改版（[Issue #1](https://github.com/icy-forever/FocusCast/issues/1)）
 
