@@ -66,10 +66,15 @@ const within = (c) => async (expr, name = expr) => {
   }
   throw Error('Timed out: ' + name);
 };
-const press = (c, selector, label) => c.executeJavaScript('(() => {' +
-  'const candidates=Array.from(document.querySelectorAll(' + JSON.stringify(selector) + '));' +
-  'const node=' + (label ? 'candidates.find(b=>b.textContent.trim()===' + JSON.stringify(label) + ')' : 'candidates[0]') + ';' +
-  'if(!node || node.disabled) throw Error("Missing or disabled: " + ' + JSON.stringify(label ?? selector) + '); node.click(); return true;})()', true);
+const press = async (c, selector, label) => {
+  const expression = '(() => {' +
+    'const candidates=Array.from(document.querySelectorAll(' + JSON.stringify(selector) + '));' +
+    'const node=' + (label ? 'candidates.find(b=>b.textContent.trim()===' + JSON.stringify(label) + ')' : 'candidates[0]') + ';' +
+    'if(!node || node.disabled) return false; node.click(); return true;})()';
+  await within(c)(expression, 'click ' + (label ?? selector)).catch((error) => {
+    throw new Error('Could not click ' + (label ?? selector), { cause: error });
+  });
+};
 const key = (c, name) => c.executeJavaScript('document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key:' +
   JSON.stringify(name) + ', bubbles:true, cancelable:true}))', true);
 const popupVisible = '!!document.querySelector(".rec-popover[data-side]")';
@@ -82,10 +87,26 @@ async function screenshot(target, name) {
   await wait(190);
   for (let i = 0; i < 10; i++) {
     const image = await target.capturePage();
-    if (!image.isEmpty()) { await writeFile(join(screenshotRoot, name + '.png'), image.toPNG()); return; }
+    if (!image.isEmpty() && image.getSize().width >= 128 && image.getSize().height >= 55) { await writeFile(join(screenshotRoot, name + '.png'), image.toPNG()); return; }
     await wait(60);
   }
-  throw Error('No Electron screenshot: ' + name);
+  if (target.isOffscreen()) {
+    const image = await new Promise((resolve) => {
+      const timer = setTimeout(() => { target.off('paint', painted); resolve(null); }, 850);
+      function painted(_event, _dirty, next) {
+        if (next.getSize().width < 128 || next.getSize().height < 55) return;
+        clearTimeout(timer);
+        target.off('paint', painted);
+        resolve(next);
+      }
+      target.on('paint', painted);
+      target.startPainting();
+      target.invalidate();
+    });
+    if (image) { await writeFile(join(screenshotRoot, name + '.png'), image.toPNG()); return; }
+  }
+  const bounds = await target.executeJavaScript('({width:innerWidth,height:innerHeight})', true).catch(() => undefined);
+  throw Error('No Electron screenshot: ' + name + ' (' + JSON.stringify(bounds) + ')');
 }
 
 app.once('browser-window-created', (_event, main) => {
@@ -94,6 +115,9 @@ app.once('browser-window-created', (_event, main) => {
   const contents = main.webContents;
   contents.once('did-finish-load', async () => {
     const ready = within(contents);
+    contents.on('console-message', (event) => {
+      if (event.level === 'error') console.error('RECORDER_RENDERER_ERROR', event.message);
+    });
     const evaluate = (expr) => contents.executeJavaScript(expr, true);
     try {
       await ready('!!document.querySelector("[data-recorder-dock]")');
@@ -104,12 +128,20 @@ app.once('browser-window-created', (_event, main) => {
         'Object.defineProperty(navigator,"mediaDevices",{value:m});return true;})()');
       const sizes = [];
       assert.equal(await evaluate('document.querySelectorAll(".rec-dock__devices button[data-on=true]").length'), 0);
+      const initialDock = await evaluate(dockGeom);
+      await evaluate('document.querySelector(".rec-dock__grip").focus()');
+      await key(contents, 'ArrowDown');
+      await ready('document.querySelector(".rec-dock").style.transform.includes("12px")');
+      assert.equal((await evaluate(dockGeom))[1], initialDock[1] + 12, 'keyboard grip moves the actual recording dock');
+      await key(contents, 'Home');
+      await ready('!document.querySelector(".rec-dock").style.transform');
+      assert.deepEqual(await evaluate(dockGeom), initialDock);
       await screenshot(contents, 'recorder-idle-1440');
       await press(contents, '.rec-dock__sources button', '显示器');
       await ready('!!document.querySelector("dialog[open] .sp-card img")');
       await press(contents, 'dialog[open] .sp-card');
       await press(contents, 'dialog[open] button', '使用此来源');
-      await ready('document.querySelector(".rec-dock__source-line").textContent.includes("合成显示器")');
+      await ready('document.querySelector(".rec-dock__source-line")?.textContent.includes("合成显示器")');
       await press(contents, '.rec-dock__sources button', '窗口');
       await ready('document.querySelectorAll("dialog[open] .sp-card img").length===2');
       await press(contents, 'dialog[open] .sp-card');
@@ -128,7 +160,7 @@ app.once('browser-window-created', (_event, main) => {
       await ready('Array.from(document.querySelectorAll("dialog[open] .sp-card img")).every(i=>i.naturalWidth>0) && !!document.querySelector("dialog[open] .sp-card[aria-pressed=true]")');
       await screenshot(contents, 'recorder-source-picker');
       await press(contents, 'dialog[open] button', '使用此来源');
-      await ready('document.querySelector(".rec-dock__source-line").textContent.includes("浅色网页")');
+      await ready('document.querySelector(".rec-dock__source-line")?.textContent.includes("浅色网页")');
       assert.equal(adapter.metrics().started, 0, 'source selection or cancellation must not start capture');
 
       for (const [width, height] of [[1440, 900], [960, 600]]) {
@@ -168,30 +200,31 @@ app.once('browser-window-created', (_event, main) => {
       await press(contents, '.rec-dock__devices button');
       await ready('!!document.querySelector("[title*=甲乙丙丁]")');
       await press(contents, '.rec-popover [title*=甲乙丙丁]');
-      await ready('document.querySelector(".rec-dock__devices button").dataset.on==="true"');
+      await ready('document.querySelector(".rec-dock__devices button")?.dataset.on==="true"');
       await press(contents, '.recording-controls__avPreview button', '试一下设备');
       await ready('!!document.querySelector(".recording-controls__avPreview [role=alert]")');
       await evaluate('navigator.mediaDevices.devices=[];navigator.mediaDevices.dispatchEvent(new Event("devicechange"));true');
-      await ready('document.querySelector(".rec-dock__devices button").dataset.missing==="true"');
-      await ready('document.querySelector(".rec-popover").textContent.includes("不会自动改录其他设备")');
+      await ready('document.querySelector(".rec-dock__devices button")?.dataset.missing==="true"');
+      await ready('document.querySelector(".rec-popover")?.textContent.includes("不会自动改录其他设备")');
       await press(contents, '.rec-popover [aria-label="不录制"]');
       await key(contents, 'Escape');
       await ready('!document.querySelector(".rec-popover")');
       assert.equal(await evaluate('document.querySelectorAll(".rec-dock__devices button[data-on=true]").length'), 0);
 
       await press(contents, '.rec-dock__record');
-      await ready('document.querySelector(".rec-live").textContent.includes("秒后开始")');
+      await ready('document.querySelector(".rec-live")?.textContent.includes("秒后开始")');
       await press(contents, '.rec-live button', '取消');
       await ready('!!document.querySelector("[data-recorder-dock]")');
       assert.equal(adapter.metrics().started, 0);
+      const priorExclusions = adapter.metrics().attempted;
       await press(contents, '[aria-label="30 fps"]');
       await press(contents, '.rec-dock__utility > button', '倒计时 3 s');
       await ready('!!document.querySelector(".rec-option[aria-label=不倒计时]")');
       await press(contents, '.rec-option[aria-label=不倒计时]');
       await press(contents, '.rec-dock__record');
       await ready('document.querySelector(".rec-live")?.textContent.includes("录制中")');
-      for (let i = 0; i < 70 && adapter.metrics().attempted === 0; i++) await wait(40);
-      assert.equal(adapter.metrics().attempted, 1, 'simulated OS exclusion refused the overlay');
+      for (let i = 0; i < 70 && adapter.metrics().attempted === priorExclusions; i++) await wait(40);
+      assert.equal(adapter.metrics().attempted, priorExclusions + 1, 'simulated OS exclusion refused the overlay');
       assert.equal(BrowserWindow.getAllWindows().length, 1, 'failed exclusion must destroy the overlay');
       await press(contents, '.rec-live button', '放弃');
       await press(contents, '.rec-live button', '返回');
@@ -212,7 +245,14 @@ app.once('browser-window-created', (_event, main) => {
           state: (await state(contents)).phase, windows: BrowserWindow.getAllWindows().map((w) => ({ id: w.id,
             visible: w.isVisible(), route: w.webContents.getURL().split('#').at(1) ?? 'home' })) }));
       })();
+      // Ozone headless can create secondary frameless windows with a 1x1 initial surface.
+      // Apply the agreed content size to the test window after its native shell becomes visible.
       const floating = overlay.webContents;
+      if (process.platform === 'linux') {
+        overlay.setContentSize(596, 78);
+        const count = await floating.executeJavaScript('[innerWidth,innerHeight]', true);
+        console.log('RECORDER_FIXTURE_OVERLAY_VIEWPORT', overlay.getContentSize(), count);
+      }
       await within(floating)('!!document.querySelector(".rec-live [aria-label=添加人工标记]")');
       adapter.advance(328);
       await press(floating, '[aria-label=添加人工标记]');
@@ -243,7 +283,9 @@ app.once('browser-window-created', (_event, main) => {
       await ready('document.querySelector("[aria-label=人工标记数量]")?.textContent==="05"');
       adapter.advance(853);
       await adapter.blockWrites();
-      await press(floating, '.rec-live button', '停止');
+      await press(floating, '.rec-live button', '停止').catch((error) => {
+        if (!overlay.isDestroyed()) throw error;
+      });
       await ready('document.querySelector(".rec-notices [role=alert]")?.textContent.includes("工程没有保存成功")');
       const metrics = adapter.metrics();
       assert.equal(metrics.started, 2);
@@ -272,7 +314,7 @@ app.once('browser-window-created', (_event, main) => {
       console.log('RECORDER_E2E_PASS', JSON.stringify({ sizes, markerSourceSeconds: times }));
       process.exit(0);
     } catch (error) {
-      console.error('RECORDER_E2E_FAIL', error);
+      console.error('RECORDER_E2E_FAIL', error, error?.cause);
       await screenshot(contents, 'recorder-smoke-error').catch(() => undefined);
       process.exit(1);
     }

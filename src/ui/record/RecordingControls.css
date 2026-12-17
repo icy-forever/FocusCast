@@ -37,7 +37,7 @@
 .rec-dock__sources {
   grid-column: 1;
   display: grid;
-  grid-template-columns: 1.1fr 1fr 1fr;
+  grid-template-columns: 17px 1.1fr 1fr 1fr;
   align-items: stretch;
   gap: 2px;
   padding: 3px;
@@ -55,6 +55,9 @@
   font-size: 12px;
   color: var(--fg-1);
 }
+.rec-dock__sources .rec-dock__grip { cursor: grab; touch-action: none; color: var(--fg-2); }
+.rec-dock__sources .rec-dock__grip:active { cursor: grabbing; }
+.rec-dock__grip span { font-size: 17px; line-height: 1; }
 .rec-dock__sources button[aria-pressed=true] { color: var(--fg-0); background: var(--bg-3); border-color: var(--line-strong); }
 .rec-dock__devices {
   grid-column: 2;

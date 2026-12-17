@@ -5,6 +5,7 @@ import { DEFAULT_RECORDING_SHORTCUTS, type RecordingCommand, type RecordingReque
 import { AvSettingsPreview } from './AvSettingsPreview';
 import { RecorderPopover } from './RecorderPopover';
 import { SourcePicker, type SourceSelection, type SourceTab } from './SourcePicker';
+import { useDockPosition } from './useDockPosition';
 import './RecordingControls.css';
 
 const initial: RecordingStatus = { phase: 'idle', duration: 0, warnings: [], remaining: 0 };
@@ -213,6 +214,7 @@ export function RecordingControls({ captureReady, onFinished, onBusy }: Props) {
   const deviceGeneration = useRef(0);
   const delivered = useRef<string | undefined>(undefined);
   const dock = useRef<HTMLDivElement>(null);
+  const placement = useDockPosition(dock);
   const focusSequence = useRef(0);
   const popupId = useId();
 
@@ -313,8 +315,16 @@ export function RecordingControls({ captureReady, onFinished, onBusy }: Props) {
   ] as const;
   return (
     <section className="recording-controls" aria-label="录制控制">
-      {!busy && <div className="rec-dock" ref={dock} data-recorder-dock="">
+      {!busy && <div className="rec-dock" ref={dock} data-recorder-dock="" style={{
+        transform: placement.offset.x || placement.offset.y
+          ? 'translate(' + placement.offset.x + 'px, ' + placement.offset.y + 'px)' : undefined,
+      }}>
         <div className="rec-dock__sources" role="group" aria-label="画面来源类型">
+          <button type="button" className="rec-dock__grip" aria-label="移动录制台"
+            title="拖动或用方向键移动录制台，Home 归位" onPointerDown={placement.onPointerDown}
+            onPointerMove={placement.onPointerMove} onLostPointerCapture={placement.onLostPointerCapture} onKeyDown={placement.onKeyDown}>
+            <span aria-hidden="true">⠿</span>
+          </button>
           {sources.map(({ kind, label }) => <button key={kind} type="button" aria-haspopup="dialog"
             aria-pressed={selection?.kind === kind} onClick={(e) => openPicker(kind, e)}>
             <Icon name={kind} />{label}

@@ -85,7 +85,7 @@ export function createAdapter(base: string, entry: string, preload: string, main
     journalMarker: ({ dir }, marker) => appendRecordingMarker(dir, marker),
   });
   const overlay = installRecordingOverlay({
-    entry, webPreferences: secureWebPreferences(preload), controls: controller,
+    entry, webPreferences: { ...secureWebPreferences(preload), ...(process.platform === 'linux' ? { offscreen: true } : {}) }, controls: controller,
     workArea: () => ({ x: 0, y: 0, width: 960, height: 600 }),
     exclude: () => { attempted++; return allowedOverlay ? 'excluded' : 'blacked-out'; },
   });
