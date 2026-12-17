@@ -1,60 +1,71 @@
 import type { CursorDraw } from '../../domain/pointerEffects';
-import type { CursorShape } from '../../domain/input/events';
+import type { CursorGlyph } from '../../domain/pointerAppearance';
 import { bindOutputTarget, targetUniforms } from '../gl/context';
 import { createProgram } from '../gl/program';
-import { ImageTexture } from '../gl/textures';
 import { parseHexColor } from '../math/color';
+import { GLYPH_ORIGIN, GLYPH_SIZE, POINTER_PATHS, glyphHotspotUv } from '../pointerGlyph';
 import { QUAD_VERTEX_SHADER } from '../shaders/common';
 import { POINTER_FRAGMENT_SHADER } from '../shaders/pointer';
 import type { GlEnv, Pass, PassFrame } from './types';
 
-const LOGICAL_SIZE = 48;
-const GLYPHS: Readonly<Record<CursorShape, string>> = {
-  arrow: 'M0 0L0 23L5.9 17.1L9.6 25.1L13.5 23.3L9.9 15.6L18.9 15.3Z',
-  ibeam: 'M-6-9L6-9L6-6.6H2V6.6H6V9H-6V6.6H-2V-6.6H-6Z',
-  hand: 'M-4 10L-7 2Q-6 0 -3 3V-8Q-2-12 1-9V-1Q3-4 5-1Q7-3 9 0Q12-1 13 1V7Q13 11 9 14H0Z',
-  resize: 'M-10 0L-5-5V-2H5V-5L10 0L5 5V2H-5V5Z',
-  wait: 'M0-10A10 10 0 1 0 10 0H6A6 6 0 1 1 0-6Z',
-};
-
-function createGlyph(env: GlEnv, skin: CursorDraw['skin'], shape: CursorShape): ImageTexture {
-  const surface = new OffscreenCanvas(2 * LOGICAL_SIZE, 2 * LOGICAL_SIZE);
-  const ctx = surface.getContext('2d');
+/** Each vector is rasterized once as independent fill, outline and soft-shadow masks. */
+function createGlyphMask(gl: WebGL2RenderingContext, glyph: CursorGlyph): WebGLTexture {
+  const pixels = 2 * GLYPH_SIZE;
+  const surface = new OffscreenCanvas(pixels, pixels);
+  const ctx = surface.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('Cursor texture needs a 2D raster surface');
   ctx.scale(2, 2);
-  ctx.translate(LOGICAL_SIZE / 4, LOGICAL_SIZE / 4); // glyph hotspot at UV (.25, .25)
-  const mac = skin === 'macos';
-  ctx.fillStyle = mac ? '#18191b' : '#fff';
-  ctx.strokeStyle = mac ? '#fff' : '#18191b';
+  ctx.translate(GLYPH_ORIGIN, GLYPH_ORIGIN);
+  ctx.fillStyle = ctx.strokeStyle = '#fff';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 2;
-  if (skin === 'dot') {
-    ctx.beginPath();
-    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fill();
-  } else {
-    // The input log stores semantic shapes, not a Windows bitmap or users' custom themes.
-    const icon = new Path2D(GLYPHS[shape]);
-    ctx.stroke(icon);
-    ctx.fill(icon);
+  ctx.lineWidth = glyph === 'ring' ? 1.35 : 2;
+  const path = new Path2D(POINTER_PATHS[glyph]);
+  const out = new Uint8Array(4 * pixels * pixels);
+  function store(channel: number) {
+    const data = ctx!.getImageData(0, 0, pixels, pixels).data;
+    for (let i = 0; i < data.length; i += 4) out[i + channel] = data[i + 3]!;
+    ctx!.clearRect(-GLYPH_ORIGIN, -GLYPH_ORIGIN, GLYPH_SIZE, GLYPH_SIZE);
   }
-  return new ImageTexture(env.gl, surface, { width: surface.width, height: surface.height });
+  ctx.fill(path, 'evenodd'); store(0);
+  ctx.stroke(path); store(1);
+  ctx.save();
+  ctx.translate(1.2, 2.4);
+  ctx.filter = 'blur(3px)';
+  ctx.fill(path, 'evenodd');
+  ctx.stroke(path);
+  ctx.restore();
+  store(2);
+  for (let i = 3; i < out.length; i += 4) out[i] = 255;
+  const texture = gl.createTexture();
+  if (!texture) throw new Error('Unable to allocate cursor texture');
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  // Coverage values are linear, not encoded colors. Editing the palette is uniforms only.
+  gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(pixels)) + 1, gl.RGBA8, pixels, pixels);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, pixels, pixels, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  return texture;
 }
 
 /** Draw camera-anchored pointer effects after the screen; overlays above the cursor follow later. */
 export function createPointerPass(env: GlEnv): Pass {
   const { gl, quad } = env;
   const program = createProgram(gl, 'pointer effects', QUAD_VERTEX_SHADER, POINTER_FRAGMENT_SHADER);
-  const glyphs = new Map<string, ImageTexture>();
-  function pointerTexture(cursor: CursorDraw): ImageTexture {
-    const key = `${cursor.skin}/${cursor.shape}`;
-    let image = glyphs.get(key);
+  const glyphs = new Map<CursorGlyph, WebGLTexture>();
+  function bindCursorMask(cursor: CursorDraw) {
+    const glyph = cursor.appearance.glyph;
+    let image = glyphs.get(glyph);
     if (!image) {
-      image = createGlyph(env, cursor.skin, cursor.shape);
-      glyphs.set(key, image);
+      image = createGlyphMask(gl, glyph);
+      glyphs.set(glyph, image);
     }
-    return image;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, image);
   }
 
   return {
@@ -104,7 +115,7 @@ export function createPointerPass(env: GlEnv): Pass {
       if (state.cursor) {
         const cursor = state.cursor;
         const at = toCanvas(cursor.position);
-        const size = Math.max(1, cursor.size * LOGICAL_SIZE * rect.sy / f.ctx.layout.sourceSize.height);
+        const size = Math.max(1, cursor.size * GLYPH_SIZE * rect.sy / f.ctx.layout.sourceSize.height);
         let vx = cursor.movement.x * rect.sx / 120;
         let vy = cursor.movement.y * rect.sy / 120;
         const blur = Math.hypot(vx, vy);
@@ -112,10 +123,17 @@ export function createPointerPass(env: GlEnv): Pass {
           vx *= size * 0.5 / blur;
           vy *= size * 0.5 / blur;
         }
-        const border = size * 1.5 + 1;
-        pointerTexture(cursor).bind(0);
+        const { r, g, b, a } = parseHexColor(cursor.appearance.fill);
+        const stroke = parseHexColor(cursor.appearance.stroke);
+        // Draw bounds include the rotated square and its backward blur tail. The logical
+        // hotspot (including an adjusted hotspot) always maps to the recorded source point.
+        const anchor = glyphHotspotUv(cursor.appearance.hotspot);
+        const border = Math.SQRT2 * size * Math.max(anchor[0], anchor[1], 1 - anchor[0], 1 - anchor[1])
+          + Math.hypot(vx, vy) + 1;
+        bindCursorMask(cursor);
         program.setAll({
-          u_kind: 3, u_center: at, u_cursorSize: size, u_trail: [vx, vy],
+          u_kind: 3, u_center: at, u_cursorSize: size, u_trail: [vx, vy], u_hotspot: anchor,
+          u_fill: [r, g, b, a], u_stroke: [stroke.r, stroke.g, stroke.b, stroke.a], u_shadow: cursor.appearance.shadow,
           u_rotation: [Math.cos(cursor.tilt), Math.sin(cursor.tilt)], u_color: [1, 1, 1, cursor.alpha],
           u_quad: [at[0] - border, at[1] - border, 2 * border, 2 * border],
         });
@@ -125,7 +143,7 @@ export function createPointerPass(env: GlEnv): Pass {
       gl.disable(gl.BLEND);
     },
     dispose() {
-      for (const img of glyphs.values()) img.dispose();
+      for (const img of glyphs.values()) gl.deleteTexture(img);
       program.dispose();
     },
   };

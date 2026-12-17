@@ -13,7 +13,7 @@
  *     newer or foreign writer fails with a precise path instead of losing data on the next save.
  */
 import { z } from 'zod';
-import { CURSOR_SIZE } from './cursorSize';
+import { CURSOR_HOTSPOT, CURSOR_PRESS, CURSOR_SIZE } from './cursorSize';
 
 /** Current `project.json` format version. Bump it together with a migration (task 4.2). */
 export const CURRENT_FORMAT_VERSION = 2;
@@ -248,7 +248,8 @@ export const FrameStyleSchema = z.strictObject({
 /** Cursor rendering (Requirements 10.4, 11, 12). */
 export const CursorStyleSchema = z.strictObject({
   hidden: z.boolean(),
-  style: z.enum(['system', 'macos', 'windows', 'dot']),
+  // Keep all original ids. 'system' is a semantic fallback, not a captured native bitmap.
+  style: z.enum(['system', 'macos', 'windows', 'dot', 'dart', 'ring']),
   /** Multiplier of the native cursor size in Source_Frame pixels; grows with the zoom (11.4). */
   size: between(CURSOR_SIZE.min, CURSOR_SIZE.max),
   /** 0 draws the raw recorded positions (11.2). */
@@ -256,6 +257,16 @@ export const CursorStyleSchema = z.strictObject({
   tilt: z.strictObject({ enabled: z.boolean(), maxDeg: between(0, 30) }),
   idleHide: z.strictObject({ enabled: z.boolean(), seconds: between(1, 10) }),
   motionBlur: z.boolean(),
+  /** Absent values preserve legacy colors or use the selected skin's own palette. */
+  fill: ColorSchema.optional(),
+  stroke: ColorSchema.optional(),
+  shadow: unit.optional(),
+  /** A point on the glyph in unscaled pixels relative to its natural tip/center; not a log offset. */
+  hotspot: z.strictObject({
+    x: between(CURSOR_HOTSPOT.min, CURSOR_HOTSPOT.max), y: between(CURSOR_HOTSPOT.min, CURSOR_HOTSPOT.max),
+  }).optional(),
+  /** Fractional shrink under a held press; absent retains the original 15% shrink. */
+  press: between(CURSOR_PRESS.min, CURSOR_PRESS.max).optional(),
 });
 
 /** Click effect (Requirement 13). */

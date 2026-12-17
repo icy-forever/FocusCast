@@ -1,0 +1,87 @@
+{
+  "viewport": [
+    960,
+    600
+  ],
+  "dpr": 1,
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "electron": "45.6.1",
+  "liveMain": true,
+  "stageDraftColor": true,
+  "phases": [
+    "急停",
+    "移动",
+    "按压",
+    "拖动",
+    "滚轮"
+  ],
+  "mouseGesture": {
+    "start": 3.437,
+    "draft": 2.037,
+    "updates": 1,
+    "undo": true,
+    "redo": true,
+    "cancelled": true,
+    "trialInputToDrawArraysReturnMs": {
+      "n": 12,
+      "p50": 338.4,
+      "p95": 1009,
+      "max": 1009
+    },
+    "assets0": {
+      "stageContext": 1,
+      "trialContext": 1,
+      "stageTextures": 2,
+      "trialTextures": 4,
+      "stageAudio": 0
+    },
+    "confirmAssets": {
+      "stageContext": 1,
+      "trialContext": 1,
+      "stageTextures": 2,
+      "trialTextures": 4,
+      "stageAudio": 0
+    }
+  },
+  "rasterHotspotChecks": [
+    {
+      "sourceTime": 0.5,
+      "sourcePixelError": 0.0091,
+      "visibleFillPixels": 7807
+    },
+    {
+      "sourceTime": 1.18,
+      "sourcePixelError": 0.0053,
+      "visibleFillPixels": 2519
+    }
+  ],
+  "clippedPointerCases": 2,
+  "equalPixelsAfterReopen": true,
+  "exportFrameHashes": {
+    "mp4": 3,
+    "gif": 3
+  },
+  "crossProjectPreset": true,
+  "presetJsonRoundtrip": true,
+  "trialExcluded": true,
+  "outbound": 0,
+  "rendererErrors": [],
+  "encoded": [
+    {
+      "format": "mp4",
+      "duration": 1.2,
+      "codec": "h264",
+      "sampleFrame": 12,
+      "fullDecode": true,
+      "sampledRgbMae": 1.394
+    },
+    {
+      "format": "gif",
+      "duration": 1.2,
+      "codec": "gif",
+      "sampleFrame": 6,
+      "fullDecode": true,
+      "sampledRgbMae": 0.311
+    }
+  ]
+}
