@@ -160,6 +160,7 @@ interface ProjectModel {
   crop: { top: number; bottom: number; left: number; right: number }; // 归一化
   duration: number;                                  // Source 总时长(s)
   inputLogRef: string;                               // events.jsonl
+  manualMarkers?: { id: string; t: number; label: string }[]; // 原始 Source_Time(s)，不属于自动点击
   zoomSegments: ZoomSegment[];
   cutRanges: CutRange[];
   speedRanges: SpeedRange[];
@@ -336,6 +337,7 @@ classDiagram
     audio_mic.wav
     webcam.mp4
   events.jsonl           # Input_Event_Log
+  recording-markers.jsonl # 仅包含主动打标的恢复日志（自动点击不写入）
   thumbnail.png
   backups/               # 迁移/恢复备份
 ```
@@ -343,6 +345,10 @@ classDiagram
 - 自动保存：写 `project.json.tmp` 再 rename 覆盖，防半截文件（需求 5.3）。
 - 版本迁移：`migrate(v_from → v_to)` 链式迁移，迁移前整目录快照到 `backups/`（需求 5.7）。高版本拒开（需求 5.8）。
 - 媒体缺失：加载时校验引用，缺失则列出并允许重指向（需求 5.9）。
+
+### 人工录制标记（#23/#24）
+
+打标按钮和可改快捷键走同一个校验后的录制命令。主进程在收到动作时采共享单调时钟，只在录制中接受，以秒存入工程、录入精度为毫秒；暂停期间不新增。相邻旗标可以同一时间，有各自稳定 ID。剪辑用 TimeMapper 暂时隐藏被剪去的旗标并映射变速，不修改原始时间。标记不参与镜头生成、媒体合成或渲染输出。旧项目没有字段时保持原样，不生成空迁移。恢复日志只有 ID/源时间/简短标签；分段失去可验证对齐时保留日志，不猜测旗标位置。
 
 ### Preset
 

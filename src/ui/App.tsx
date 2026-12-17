@@ -7,7 +7,6 @@ import type { ProjectOpenSuccess } from '../shared/project';
 import { ProjectPreview } from './project/ProjectPreview';
 import { OpenProjectEntry } from './project/OpenProjectEntry';
 import { RecentProjects } from './project/RecentProjects';
-import { SourcePicker, type SourceSelection } from './record/SourcePicker';
 import { RecordingControls } from './record/RecordingControls';
 import './App.css';
 
@@ -110,7 +109,6 @@ function capabilitiesView(state: CapabilitiesState): {
 
 export function App() {
   const [opened, setOpened] = useState<ProjectOpenSuccess | null>(null);
-  const [selected, setSelected] = useState<SourceSelection | null>(null);
   const [recording, setRecording] = useState(false);
   const [recordNotices, setRecordNotices] = useState<readonly string[]>([]);
   const [privacy, setPrivacy] = useState<readonly PrivacySettingsKind[]>([]);
@@ -146,15 +144,8 @@ export function App() {
           <span className="bench-label" data-live={recording}>{recording ? '录制进行中' : '本地录制'}</span>
         </section>
         <div className="home__desk">
-          <section className="home__module home__source" aria-labelledby="desk-source">
-            <div className="home__module-label"><span className="bench-label">01</span><h2 id="desk-source">画面来源</h2></div>
-            <SourcePicker onSelectionChange={setSelected} />
-          </section>
-          <section className="home__module home__settings" aria-labelledby="desk-record">
-            <div className="home__module-label"><span className="bench-label">02</span><h2 id="desk-record">录制设置</h2></div>
-            <RecordingControls selection={selected} captureReady={captureReady} onBusy={setRecording}
-              onFinished={(project, notices, devices) => { setRecording(false); setRecordNotices(notices); setPrivacy(devices); setOpened(project); }} />
-          </section>
+          <RecordingControls captureReady={captureReady} onBusy={setRecording}
+            onFinished={(project, notices, devices) => { setRecording(false); setRecordNotices(notices); setPrivacy(devices); setOpened(project); }} />
         </div>
 
         {!recording && <RecentProjects onOpened={(project, notice) => { setRecordNotices(notice ? [notice] : []); setOpened(project); }} />}

@@ -1,0 +1,281 @@
+// Real built Electron application, with synthetic capture ports only. Never invokes real
+// desktop capture, media streams, native hook, or native shortcut registration.
+const assert = require('node:assert/strict');
+const { readFile, writeFile } = require('node:fs/promises');
+const { join } = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { app, BrowserWindow, desktopCapturer, ipcMain } = require('electron');
+const root = process.env.FOCUSCAST_RECORDER_FIXTURE;
+if (!root || process.env.FOCUSCAST_INPUT_PROBE || process.env.FOCUSCAST_AV_PROBE) throw Error('Use the recorder smoke runner with synthetic fixture only');
+const screenshotRoot = process.env.FOCUSCAST_RECORDER_SCREENSHOTS;
+const { createAdapter } = require(join(root, 'adapter.cjs'));
+const entry = pathToFileURL(join(process.cwd(), 'out', 'renderer', 'index.html')).href;
+const preload = join(process.cwd(), 'out', 'preload', 'index.js');
+app.setPath('userData', join(root, 'userdata'));
+app.setPath('videos', join(root, 'videos'));
+desktopCapturer.getSources = async () => { throw Error('Native source capture is forbidden in the synthetic smoke'); };
+const rawHandle = ipcMain.handle.bind(ipcMain);
+const fixtureImage = (name, color, ink) => 'data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">' +
+  '<rect width="640" height="360" fill="' + color + '"/><rect width="640" height="35" fill="' + ink + '" opacity=".24"/>' +
+  '<rect x="25" y="58" width="148" height="277" fill="' + ink + '" opacity=".12"/>' +
+  '<text x="195" y="123" fill="' + ink + '" font-size="29" font-family="sans-serif">' + name + '</text>' +
+  '<path d="M200 198h330m-330 25h280m-280 25h312m-312 25h219" stroke="' + ink + '" opacity=".48" stroke-width="4"/></svg>',
+);
+const sources = [
+  { id: 'screen:1:0', kind: 'monitor', name: '合成显示器', thumbnailDataUrl: fixtureImage('Synthetic desktop', '#58645d', '#f1efdb'),
+    scaleFactor: 1.5, isPrimary: true, displayId: 1, boundsPhysical: { x: -640, y: 0, width: 640, height: 360 } },
+  { id: 'window:111:0', kind: 'window', name: '发布检查 · 浅色网页', thumbnailDataUrl: fixtureImage('Release checklist', '#eeeee4', '#253930'),
+    scaleFactor: 1, hwnd: '111' },
+  { id: 'window:112:0', kind: 'window', name: 'camera.ts · 深色编辑器', thumbnailDataUrl: fixtureImage('Typed camera cues', '#20212a', '#eff1d9'),
+    scaleFactor: 1, hwnd: '112' },
+];
+let adapter;
+let openReal;
+let recent = {};
+ipcMain.handle = (channel, handler) => {
+  if (channel === 'app:getVersion') return rawHandle(channel, () => require('../package.json').version);
+  if (channel === 'project:openPath') { openReal = handler; return rawHandle(channel, handler); }
+  if (channel === 'capture:getCapabilities') return rawHandle(channel, () => ({
+    ffmpegVersion: 'synthetic-fixture', ffmpegPath: 'synthetic-only', gfxcapture: true, ddagrab: true, uiohook: false,
+  }));
+  if (channel === 'capture:listSources') return rawHandle(channel, () => sources);
+  if (channel === 'capture:pickRegion') return rawHandle(channel, () => null); // deterministic canceled region
+  if (channel === 'av:openPrivacySettings') return rawHandle(channel, () => undefined); // never launch platform settings
+  if (channel.startsWith('recording:')) return rawHandle(channel, async (event, ...args) => {
+    const definition = adapter.handlers[channel];
+    const status = await definition.handle(event, ...definition.parseArgs(args));
+    if (!status?.project) return status;
+    if (recent.fixtureId !== status.project.projectId) {
+      // Reopen the disk artifact through the real app store/protocol. No virtual video URL.
+      recent = { fixtureId: status.project.projectId, opening: openReal(event, status.project.dir) };
+    }
+    const opened = await recent.opening;
+    assert.equal(opened.ok, true, JSON.stringify(opened));
+    return { ...status, project: opened };
+  });
+  return rawHandle(channel, handler);
+};
+
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const within = (c) => async (expr, name = expr) => {
+  for (let i = 0; i < 145; i++) {
+    const value = await c.executeJavaScript(expr, true);
+    if (value) return value;
+    await wait(40);
+  }
+  throw Error('Timed out: ' + name);
+};
+const press = (c, selector, label) => c.executeJavaScript('(() => {' +
+  'const candidates=Array.from(document.querySelectorAll(' + JSON.stringify(selector) + '));' +
+  'const node=' + (label ? 'candidates.find(b=>b.textContent.trim()===' + JSON.stringify(label) + ')' : 'candidates[0]') + ';' +
+  'if(!node || node.disabled) throw Error("Missing or disabled: " + ' + JSON.stringify(label ?? selector) + '); node.click(); return true;})()', true);
+const key = (c, name) => c.executeJavaScript('document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key:' +
+  JSON.stringify(name) + ', bubbles:true, cancelable:true}))', true);
+const popupVisible = '!!document.querySelector(".rec-popover[data-side]")';
+const dockGeom = '(()=> {const r=document.querySelector("[data-recorder-dock]").getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()';
+const state = (c) => c.executeJavaScript('window.api.invoke("recording:state")', true);
+async function screenshot(target, name) {
+  if (!screenshotRoot) return;
+  await target.executeJavaScript('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))', true);
+  target.invalidate();
+  await wait(190);
+  for (let i = 0; i < 10; i++) {
+    const image = await target.capturePage();
+    if (!image.isEmpty()) { await writeFile(join(screenshotRoot, name + '.png'), image.toPNG()); return; }
+    await wait(60);
+  }
+  throw Error('No Electron screenshot: ' + name);
+}
+
+app.once('browser-window-created', (_event, main) => {
+  adapter = createAdapter(root, entry, preload, main);
+  main.setContentSize(1440, 900);
+  const contents = main.webContents;
+  contents.once('did-finish-load', async () => {
+    const ready = within(contents);
+    const evaluate = (expr) => contents.executeJavaScript(expr, true);
+    try {
+      await ready('!!document.querySelector("[data-recorder-dock]")');
+      await evaluate('(() => {const m=new EventTarget();const synthetic={' +
+        'kind:"audioinput",deviceId:"fixture-mic",groupId:"fixture",label:"用于验证截断与系统缩放的长中文麦克风设备名称甲乙丙丁戊己庚辛"};' +
+        'm.devices=[synthetic];m.enumerateDevices=async()=>m.devices;' +
+        'm.getUserMedia=async()=>{throw new DOMException("synthetic denied","NotAllowedError")};' +
+        'Object.defineProperty(navigator,"mediaDevices",{value:m});return true;})()');
+      const sizes = [];
+      assert.equal(await evaluate('document.querySelectorAll(".rec-dock__devices button[data-on=true]").length'), 0);
+      await screenshot(contents, 'recorder-idle-1440');
+      await press(contents, '.rec-dock__sources button', '显示器');
+      await ready('!!document.querySelector("dialog[open] .sp-card img")');
+      await press(contents, 'dialog[open] .sp-card');
+      await press(contents, 'dialog[open] button', '使用此来源');
+      await ready('document.querySelector(".rec-dock__source-line").textContent.includes("合成显示器")');
+      await press(contents, '.rec-dock__sources button', '窗口');
+      await ready('document.querySelectorAll("dialog[open] .sp-card img").length===2');
+      await press(contents, 'dialog[open] .sp-card');
+      await press(contents, 'dialog[open] button', '取消');
+      await ready('!document.querySelector("dialog[open]")');
+      assert.match(await evaluate('document.querySelector(".rec-dock__source-line").textContent'), /合成显示器/);
+      await press(contents, '.rec-dock__sources button', '区域');
+      await ready('!!document.querySelector("dialog[open] .sp-region")');
+      await press(contents, 'dialog[open] button', '选择区域');
+      assert.equal(await evaluate('document.querySelector("dialog[open] .sp-dialog__actions .sp-primary").disabled'), true);
+      await press(contents, 'dialog[open] .sp-dialog__actions button', '取消');
+      assert.match(await evaluate('document.querySelector(".rec-dock__source-line").textContent'), /合成显示器/);
+      await press(contents, '.rec-dock__sources button', '窗口');
+      await ready('document.querySelectorAll("dialog[open] .sp-card img").length===2');
+      await press(contents, 'dialog[open] .sp-card');
+      await ready('Array.from(document.querySelectorAll("dialog[open] .sp-card img")).every(i=>i.naturalWidth>0) && !!document.querySelector("dialog[open] .sp-card[aria-pressed=true]")');
+      await screenshot(contents, 'recorder-source-picker');
+      await press(contents, 'dialog[open] button', '使用此来源');
+      await ready('document.querySelector(".rec-dock__source-line").textContent.includes("浅色网页")');
+      assert.equal(adapter.metrics().started, 0, 'source selection or cancellation must not start capture');
+
+      for (const [width, height] of [[1440, 900], [960, 600]]) {
+        main.setContentSize(width, height);
+        await ready('Math.abs(innerWidth-' + width + ')<8 && Math.abs(innerHeight-' + height + ')<8');
+        if (process.env.FOCUSCAST_RECORDER_SCALE === '1.5') assert.equal(await evaluate('devicePixelRatio'), 1.5);
+        const normal = await evaluate(dockGeom);
+        assert.equal(normal[2], 814, JSON.stringify(normal));
+        assert.equal(normal[3], 92, JSON.stringify(normal));
+        for (const side of ['below', 'above']) {
+          // Place the real element near the two desktop viewport edges using a test-only transform.
+          await evaluate('(() => {const el=document.querySelector("[data-recorder-dock]");el.style.transform="";const r=el.getBoundingClientRect();' +
+            'el.style.transform="translateY("+(' + (side === 'below' ? '10' : 'innerHeight-101') + '-r.top)+"px)";return true;})()');
+          const before = await evaluate(dockGeom);
+          await press(contents, '.rec-dock__devices button');
+          await ready(popupVisible);
+          const result = await evaluate('(() => {const el=document.querySelector(".rec-popover");const r=el.getBoundingClientRect();' +
+            'const hit=document.elementFromPoint(12,innerHeight/2);return {side:el.dataset.side,box:[r.x,r.y,r.right,r.bottom],' +
+            'containsFullLabel:[...el.querySelectorAll(".rec-option")].some(b=>b.title.includes("甲乙丙丁")),' +
+            'hasBackdrop:!!hit?.closest(".rec-popover")};})()');
+          assert.deepEqual(await evaluate(dockGeom), before);
+          assert.equal(result.side, side, JSON.stringify(result));
+          assert.ok(result.box[0]>=7 && result.box[1]>=7 && result.box[2]<=width-7 && result.box[3]<=height-7, JSON.stringify(result));
+          assert.equal(result.hasBackdrop, false, 'portal must not intercept clicks outside its bounds');
+          await ready('!!document.querySelector("[title*=甲乙丙丁]")');
+          if (side === 'below') await screenshot(contents, 'recorder-devices-' + width);
+          await ready('document.activeElement?.getAttribute("role")==="radio"');
+          await key(contents, 'ArrowDown');
+          assert.equal(await evaluate('document.activeElement.getAttribute("role")'), 'radio');
+          await key(contents, 'Escape');
+          await ready('!document.querySelector(".rec-popover") && document.activeElement?.textContent.includes("麦克风")');
+          sizes.push({ viewport: [width,height], dock: before, side, menu: result.box, dpr: await evaluate('devicePixelRatio') });
+        }
+        await evaluate('(document.querySelector("[data-recorder-dock]").style.transform="")');
+      }
+
+      await press(contents, '.rec-dock__devices button');
+      await ready('!!document.querySelector("[title*=甲乙丙丁]")');
+      await press(contents, '.rec-popover [title*=甲乙丙丁]');
+      await ready('document.querySelector(".rec-dock__devices button").dataset.on==="true"');
+      await press(contents, '.recording-controls__avPreview button', '试一下设备');
+      await ready('!!document.querySelector(".recording-controls__avPreview [role=alert]")');
+      await evaluate('navigator.mediaDevices.devices=[];navigator.mediaDevices.dispatchEvent(new Event("devicechange"));true');
+      await ready('document.querySelector(".rec-dock__devices button").dataset.missing==="true"');
+      await ready('document.querySelector(".rec-popover").textContent.includes("不会自动改录其他设备")');
+      await press(contents, '.rec-popover [aria-label="不录制"]');
+      await key(contents, 'Escape');
+      await ready('!document.querySelector(".rec-popover")');
+      assert.equal(await evaluate('document.querySelectorAll(".rec-dock__devices button[data-on=true]").length'), 0);
+
+      await press(contents, '.rec-dock__record');
+      await ready('document.querySelector(".rec-live").textContent.includes("秒后开始")');
+      await press(contents, '.rec-live button', '取消');
+      await ready('!!document.querySelector("[data-recorder-dock]")');
+      assert.equal(adapter.metrics().started, 0);
+      await press(contents, '[aria-label="30 fps"]');
+      await press(contents, '.rec-dock__utility > button', '倒计时 3 s');
+      await ready('!!document.querySelector(".rec-option[aria-label=不倒计时]")');
+      await press(contents, '.rec-option[aria-label=不倒计时]');
+      await press(contents, '.rec-dock__record');
+      await ready('document.querySelector(".rec-live")?.textContent.includes("录制中")');
+      for (let i = 0; i < 70 && adapter.metrics().attempted === 0; i++) await wait(40);
+      assert.equal(adapter.metrics().attempted, 1, 'simulated OS exclusion refused the overlay');
+      assert.equal(BrowserWindow.getAllWindows().length, 1, 'failed exclusion must destroy the overlay');
+      await press(contents, '.rec-live button', '放弃');
+      await press(contents, '.rec-live button', '返回');
+      await ready('document.querySelector(".rec-live")?.textContent.includes("录制中")');
+      await press(contents, '.rec-live button', '放弃');
+      await press(contents, '.rec-live button', '确认');
+      await ready('!!document.querySelector("[data-recorder-dock]")');
+
+      adapter.allowToolbar();
+      await press(contents, '.rec-dock__record');
+      const overlay = await (async () => {
+        for (let i = 0; i < 100; i++) {
+          const found = BrowserWindow.getAllWindows().find((w) => w.id !== main.id && w.isVisible() && w.webContents.getURL().endsWith('#/recording-controls'));
+          if (found) return found;
+          await wait(45);
+        }
+        throw Error('Native recorder window did not show: ' + JSON.stringify({ attempts: adapter.metrics().attempted,
+          state: (await state(contents)).phase, windows: BrowserWindow.getAllWindows().map((w) => ({ id: w.id,
+            visible: w.isVisible(), route: w.webContents.getURL().split('#').at(1) ?? 'home' })) }));
+      })();
+      const floating = overlay.webContents;
+      await within(floating)('!!document.querySelector(".rec-live [aria-label=添加人工标记]")');
+      adapter.advance(328);
+      await press(floating, '[aria-label=添加人工标记]');
+      await ready('document.querySelector("[aria-label=人工标记数量]")?.textContent==="01"');
+      await screenshot(floating, 'recorder-floating-active');
+      await press(floating, '.rec-live button', '暂停');
+      await ready('document.querySelector(".rec-live")?.dataset.paused==="true"');
+      const beforePause = (await state(contents)).duration;
+      adapter.advance(2500);
+      adapter.trigger('Ctrl+Alt+Shift+M');
+      assert.equal((await state(contents)).duration, beforePause);
+      assert.equal((await state(contents)).markerCount, 1);
+      assert.equal(await floating.executeJavaScript('document.querySelector("[aria-label=添加人工标记]").disabled', true), true);
+      await screenshot(floating, 'recorder-floating-paused');
+      await press(floating, '.rec-live button', '继续');
+      await ready('document.querySelector(".rec-live")?.dataset.paused==="false"');
+      adapter.advance(2707);
+      adapter.trigger('Ctrl+Alt+Shift+M');
+      await ready('document.querySelector("[aria-label=人工标记数量]")?.textContent==="02"');
+      adapter.advance(5487);
+      await press(floating, '[aria-label=添加人工标记]');
+      await ready('document.querySelector("[aria-label=人工标记数量]")?.textContent==="03"');
+      adapter.advance(62);
+      await press(floating, '[aria-label=添加人工标记]');
+      await ready('document.querySelector("[aria-label=人工标记数量]")?.textContent==="04"');
+      adapter.advance(63);
+      await press(floating, '[aria-label=添加人工标记]');
+      await ready('document.querySelector("[aria-label=人工标记数量]")?.textContent==="05"');
+      adapter.advance(853);
+      await adapter.blockWrites();
+      await press(floating, '.rec-live button', '停止');
+      await ready('document.querySelector(".rec-notices [role=alert]")?.textContent.includes("工程没有保存成功")');
+      const metrics = adapter.metrics();
+      assert.equal(metrics.started, 2);
+      assert.equal(metrics.avPrepare, 0, 'default private tracks never reach the A/V port');
+      assert.deepEqual(metrics.settings.av, { mic: { enabled: false, deviceId: null }, systemAudio: false, webcam: { enabled: false, deviceId: null } });
+      assert.equal(metrics.settings.keyboard, false);
+      assert.equal(metrics.settings.source.id, 'window:111:0');
+      assert.equal(metrics.settings.fps, 30);
+      const journal = (await readFile(join(metrics.folder, 'recording-markers.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+      const times = [.328, 3.035, 8.522, 8.584, 8.647];
+      assert.deepEqual(journal.map(({t}) => t), times);
+      await assert.rejects(readFile(join(metrics.folder, 'project.json')));
+      await screenshot(contents, 'recorder-recoverable-save-error');
+      await adapter.fixWrites();
+      await press(contents, '.rec-recovery button', '重试保存工程');
+      await ready('!!document.querySelector(".project-preview canvas[data-source-time]")');
+      const saved = JSON.parse(await readFile(join(metrics.folder, 'project.json'), 'utf8'));
+      assert.deepEqual(saved.manualMarkers, journal);
+      assert.equal(adapter.metrics().started, 2, 'save retry must not recapture');
+      assert.equal(adapter.metrics().stopped, 2);
+      await screenshot(contents, 'recorder-saved-studio');
+      if (screenshotRoot) await writeFile(join(screenshotRoot, 'recorder-measurements.json'),
+        JSON.stringify({ environment: process.platform, electron: process.versions.electron, sizes, markerSourceSeconds: times,
+          pauseMs: 2500, captureCount: metrics.started, simulatedDenial: true, failedProjectFileWasAbsent: true }, null, 2) + '\n');
+      await adapter.close();
+      console.log('RECORDER_E2E_PASS', JSON.stringify({ sizes, markerSourceSeconds: times }));
+      process.exit(0);
+    } catch (error) {
+      console.error('RECORDER_E2E_FAIL', error);
+      await screenshot(contents, 'recorder-smoke-error').catch(() => undefined);
+      process.exit(1);
+    }
+  });
+});
+require(join(process.cwd(), 'out', 'main', 'index.js'));

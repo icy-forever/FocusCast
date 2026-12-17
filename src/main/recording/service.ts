@@ -8,6 +8,7 @@ import { enumerateDxgiOutputs } from '../native/displayAffinity';
 import { getWindowCaptureRect, isIconic, isWindow } from '../native/win32';
 import type { ProjectStore } from '../project/store';
 import { createRecordingController } from './controller';
+import { appendRecordingMarker } from './markerJournal';
 import type { DiagnosticKind } from '../security/diagnostics';
 
 interface ServiceOptions {
@@ -60,6 +61,7 @@ export function createRecordingService(opts: ServiceOptions) {
       const stat = await statfs(opts.root, { bigint: true });
       return Number(stat.bavail * stat.bsize);
     },
+    journalMarker: ({ dir }, marker) => appendRecordingMarker(dir, marker),
     readLog: (file) => readFile(file, 'utf8'),
     writeLog: (file, contents) => writeFile(file, contents, { flag: 'wx' }),
   });

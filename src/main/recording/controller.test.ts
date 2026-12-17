@@ -177,6 +177,67 @@ describe('record → project controller without devices', () => {
     expect(f.store.discard).toHaveBeenCalledWith(prepared.projectId);
   });
 
+  it('records source-clock markers at creation, excludes pauses, and permits adjacent flags at equal times', async () => {
+    const journalMarker = vi.fn().mockResolvedValue(undefined);
+    const f = fixture({ journalMarker });
+    expect((await f.controller.command('mark')).markerCount).toBeUndefined();
+    await f.controller.start({ ...request, countdown: 0 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await f.controller.command('mark')).markerCount).toBe(1);
+    await f.controller.command('pause');
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect((await f.controller.command('mark')).markerCount).toBe(1);
+    const resume = f.controller.command('resume');
+    const latePausedClick = f.controller.command('mark');
+    await resume;
+    expect((await latePausedClick).markerCount).toBe(1);
+    await vi.advanceTimersByTimeAsync(62);
+    await Promise.all([f.controller.command('mark'), f.controller.command('mark')]);
+    await vi.advanceTimersByTimeAsync(60);
+    const saved = await f.controller.command('stop');
+    const markers = saved.project?.project.manualMarkers;
+    expect(markers?.map(({ t, label }) => ({ t, label }))).toEqual([
+      { t: 1, label: '标记 01' }, { t: 1.062, label: '标记 02' }, { t: 1.062, label: '标记 03' },
+    ]);
+    expect(new Set(markers?.map(({ id }) => id)).size).toBe(3);
+    expect(journalMarker.mock.calls.map((call) => call[1])).toEqual(markers);
+    expect((await f.controller.command('mark')).markerCount).toBe(3);
+    expect(f.store.finalize).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains marked material on write failure, retries the same snapshot without reopening capture', async () => {
+    const f = fixture({ journalMarker: vi.fn().mockRejectedValue(new Error('disk temporarily locked')) });
+    f.store.finalize.mockRejectedValueOnce(new Error('project.json.tmp unavailable'));
+    await f.controller.start({ ...request, countdown: 0 });
+    await vi.advanceTimersByTimeAsync(600);
+    const marked = await f.controller.command('mark');
+    expect(marked.markerCount).toBe(1);
+    expect(marked.warnings).toEqual(expect.arrayContaining([expect.stringContaining('断录恢复')]));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(await f.controller.command('stop')).toMatchObject({ phase: 'error', canRetrySave: true });
+    expect(f.store.discard).not.toHaveBeenCalled();
+    expect((await f.controller.start({ ...request, countdown: 0 })).phase).toBe('error');
+    const retried = await f.controller.command('retry-save');
+    expect(retried.phase).toBe('saved');
+    expect(retried.project?.project.manualMarkers).toHaveLength(1);
+    expect(f.store.finalize).toHaveBeenCalledTimes(2);
+    expect(f.store.finalize.mock.calls[0]).toEqual(f.store.finalize.mock.calls[1]);
+    expect(f.capture.start).toHaveBeenCalledTimes(1);
+    expect(f.capture.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards markers when restarting and does not seed marks into a new session', async () => {
+    const f = fixture();
+    await f.controller.start({ ...request, countdown: 0 });
+    await vi.advanceTimersByTimeAsync(200);
+    await f.controller.command('mark');
+    expect((await f.controller.command('restart')).markerCount).toBe(0);
+    await vi.advanceTimersByTimeAsync(200);
+    const saved = await f.controller.command('stop');
+    expect(saved.project?.project).not.toHaveProperty('manualMarkers');
+    expect(f.store.discard).toHaveBeenCalledTimes(1);
+  });
+
   it('finalizes on source loss exactly once and gracefully saves on shutdown', async () => {
     const f = fixture();
     await f.controller.start({ ...request, countdown: 0 });

@@ -2,8 +2,9 @@
  * Recording lifecycle (Kiro 3.7). Main owns sources/processes, project directories and the clock.
  * All state changes are serialized; device shutdown proceeds independently for each track.
  */
+import { randomUUID } from 'node:crypto';
 import { generateAutoZoom } from '../../domain/autoZoom';
-import { createDefaultProject, type Style } from '../../domain/model';
+import { createDefaultProject, MAX_MANUAL_MARKERS, type ManualMarker, type ProjectModel, type Style } from '../../domain/model';
 import type { PrivacySettingsKind } from '../../shared/avCapture';
 import type { DiagnosticKind } from '../security/diagnostics';
 import type { AvTrackKey } from '../../shared/avCapture';
@@ -33,6 +34,8 @@ export interface RecordingControllerDeps {
   readonly av: Pick<AvCaptureService, 'prepare' | 'start' | 'pause' | 'resume' | 'stop' | 'dispose'>;
   readonly writeLog: (file: string, contents: string) => Promise<unknown>;
   readonly readLog: (file: string) => Promise<string>;
+  /** Optional durable journal, separate from mouse/keyboard events and not used for zoom generation. */
+  readonly journalMarker?: (project: PreparedProject, marker: ManualMarker) => Promise<void>;
   readonly clock?: () => RecordingClock;
   readonly now?: () => number;
 }
@@ -46,10 +49,13 @@ export interface RecordingController {
 }
 
 interface Run {
+  readonly id: number;
   readonly request: RecordingRequest;
   readonly source: ResolvedSource;
   readonly deadline: number;
   readonly warnings: string[];
+  readonly markers: ManualMarker[];
+  saving?: ProjectModel;
   preparation?: PreparedProject;
   style?: Style;
   privacy?: PrivacySettingsKind[];
@@ -70,6 +76,7 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
   const now = deps.now ?? (() => Date.now());
   let phase: RecordingPhase = 'idle';
   let run: Run | undefined;
+  let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let diskTimer: ReturnType<typeof setInterval> | undefined;
   let finish: ProjectOpenSuccess | undefined;
@@ -97,6 +104,8 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
       warnings: [...(run?.warnings ?? [])],
       ...(run?.privacy?.length ? { permissions: [...run.privacy] } : {}),
       ...(notice ? { problem: notice } : {}),
+      ...(run ? { markerCount: run.markers.length, sessionId: run.id } : {}),
+      ...(phase === 'error' && run?.saving ? { canRetrySave: true } : {}),
       ...(finish ? { project: finish } : {}),
     };
   }
@@ -179,13 +188,47 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
     const clicks = parseEventLog(raw).events.flatMap((event) => event.type === 'down' && event.button === 'left'
       ? [{ t: event.t, x: event.x, y: event.y, outside: event.outside }] : []);
     model.zoomSegments = generateAutoZoom(clicks, model.style.autoZoom, model.duration);
-    const saved = await deps.store.finalize(prepared.projectId, model);
-    if (!saved.ok) {
-      fault('工程没有保存成功。已保留录制素材。');
+    if (job.markers.length) model.manualMarkers = job.markers.map((marker) => ({
+      ...marker, t: Math.min(marker.t, model.duration),
+    }));
+    job.saving = model;
+    await finalize(job);
+  }
+
+  async function finalize(job: Run): Promise<void> {
+    const { preparation, saving } = job;
+    if (!preparation || !saving) return;
+    phase = 'stopping';
+    notice = undefined;
+    const saved = await deps.store.finalize(preparation.projectId, saving).catch(() => undefined);
+    if (!saved?.ok) {
+      fault('工程没有保存成功。素材和本次标记仍在，可重试保存。');
       return;
     }
+    job.saving = undefined;
     phase = 'saved';
-    finish = { ok: true, projectId: prepared.projectId, dir: prepared.dir, project: model };
+    finish = { ok: true, projectId: preparation.projectId, dir: preparation.dir, project: saving };
+  }
+
+  async function addMarker(job: Run | undefined, at: bigint | undefined): Promise<RecordingStatus> {
+    if (!job || run !== job || phase !== 'recording' || !job.clock || !job.preparation || at === undefined) return status();
+    const time = job.clock.toSourceTime(at);
+    // A pause/stop may have won the queue between receiving this gesture and handling it.
+    if (time === null) return status();
+    if (job.markers.length >= MAX_MANUAL_MARKERS) {
+      if (!job.warnings.includes('人工标记数量已达上限。')) job.warnings.push('人工标记数量已达上限。');
+      return status();
+    }
+    const marker: ManualMarker = { id: 'cue-' + randomUUID(), t: Math.round(time * 1000) / 1000,
+      label: '标记 ' + String(job.markers.length + 1).padStart(2, '0') };
+    job.markers.push(marker);
+    try {
+      await deps.journalMarker?.(job.preparation, marker);
+    } catch {
+      const message = '标记的断录恢复记录未能写入；本次停止保存时仍会保留标记。';
+      if (!job.warnings.includes(message)) job.warnings.push(message);
+    }
+    return status();
   }
 
   function checkDisk(job: Run): void {
@@ -294,7 +337,7 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
   }
 
   async function schedule(request: RecordingRequest): Promise<void> {
-    if (shuttingDown || !['idle', 'saved', 'error'].includes(phase)) return;
+    if (shuttingDown || run?.saving || !['idle', 'saved', 'error'].includes(phase)) return;
     reset();
     try {
       const source = await deps.resolve(request);
@@ -304,7 +347,7 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
         return;
       }
       const warnings = free < WARN_BYTES ? ['可用空间不足 2 GB；仍可取消倒计时。'] : [];
-      const job: Run = { request, source, deadline: now() + request.countdown * 1000, warnings };
+      const job: Run = { id: ++generation, request, source, deadline: now() + request.countdown * 1000, warnings, markers: [] };
       run = job;
       phase = 'countdown';
       timer = setTimeout(() => {
@@ -319,6 +362,11 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
     status,
     start: (request) => invoke(async () => { await schedule(request); return status(); }),
     command(action) {
+      if (action === 'mark') {
+        const job = run;
+        const at = phase === 'recording' ? job?.clock?.hrNow() : undefined;
+        return invoke(() => addMarker(job, at));
+      }
       if (action === 'cancel' && run && (phase === 'countdown' || phase === 'preparing')) {
         run.cancelled = true;
         if (phase === 'countdown') reset();
@@ -328,6 +376,7 @@ export function createRecordingController(deps: RecordingControllerDeps): Record
         const job = run;
         try {
           if (action === 'clear' && ['saved', 'error'].includes(phase)) reset();
+          else if (action === 'retry-save' && phase === 'error' && job?.saving) await finalize(job);
           else if (job && job.clock && job.capture && ['recording', 'paused'].includes(phase)) {
             if (action === 'pause' && phase === 'recording') {
               job.clock.pause();

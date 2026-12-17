@@ -396,3 +396,30 @@
     animation: none;
   }
 }
+
+/* The native modal has its own top layer, separate from the dock's layout and device popovers. */
+.sp-dialog {
+  width: min(1024px, calc(100vw - 48px));
+  max-height: calc(100dvh - 40px);
+  padding: 20px;
+  overflow: auto;
+  color: var(--fg-0);
+  background: var(--bg-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-pop);
+}
+.sp-dialog::backdrop { background: rgba(9, 10, 8, .62); }
+.sp-dialog .sp { gap: 12px; }
+.sp-dialog .sp-panel { min-height: 0; }
+.sp-dialog .sp-grid { grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr)); }
+.sp-dialog .sp-card { max-width: 360px; }
+.sp-dialog__heading, .sp-dialog__actions { display: flex; gap: 12px; align-items: center; }
+.sp-dialog__heading { justify-content: space-between; }
+.sp-dialog__heading h2 { font-size: 19px; font-weight: 650; }
+.sp-dialog__heading button { height: 30px; width: 30px; color: var(--fg-1); border: 0; border-radius: var(--r-sm); background: var(--bg-2); font-size: 20px; cursor: pointer; }
+.sp-dialog__actions { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 12px; }
+.sp-dialog__actions span { margin-right: auto; color: var(--fg-2); font-size: 12px; }
+.sp-dialog .sp-primary { background: var(--action, var(--fg-0)); color: var(--on-action, var(--bg-1)); }
+.sp-dialog .sp-primary:hover:not(:disabled) { background: var(--fg-1); }
+.sp-dialog .sp-primary:disabled { cursor: not-allowed; }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RecordingController } from './controller';
-import type { RecordingRequest, RecordingStatus } from '../../shared/recording';
+import { DEFAULT_RECORDING_SHORTCUTS, type RecordingRequest, type RecordingStatus } from '../../shared/recording';
 import { createRecordingShortcuts } from './shortcuts';
 
 describe('global recording key bindings', () => {
@@ -27,7 +27,7 @@ describe('global recording key bindings', () => {
     const rejected = await f.manager.settings({ record: 'Ctrl+Shift+F8', pause: 'alt+f9' });
     expect(rejected.notice).toContain('Alt+F9');
     expect(rejected.active).toBe(true);
-    expect([...f.bindings.keys()]).toEqual(['Ctrl+Shift+R', 'Ctrl+Shift+P']);
+    expect([...f.bindings.keys()]).toEqual(Object.values(DEFAULT_RECORDING_SHORTCUTS));
     expect(await f.manager.settings({ record: 'Ctrl+F1', pause: 'Ctrl+F1' })).toMatchObject({ active: true, notice: expect.any(String) });
     f.manager.dispose();
     expect(f.bindings.size).toBe(0);
@@ -49,4 +49,28 @@ describe('global recording key bindings', () => {
     expect(f.controls.command).toHaveBeenNthCalledWith(1, 'pause');
     expect(f.controls.command).toHaveBeenNthCalledWith(2, 'stop');
   });
+
+  it('only dispatches the modified marker shortcut while recording, and allows explicitly disabling it', async () => {
+    const f = setup();
+    expect(await f.manager.init()).toMatchObject({ active: true, markActive: true });
+    const mark = f.bindings.get(DEFAULT_RECORDING_SHORTCUTS.mark);
+    expect(mark).toBeTypeOf('function');
+    mark?.();
+    f.setPhase('paused');
+    mark?.();
+    expect(f.controls.command).not.toHaveBeenCalled();
+    f.setPhase('recording');
+    mark?.();
+    expect(f.controls.command).toHaveBeenCalledExactlyOnceWith('mark');
+    expect(await f.manager.settings({ ...DEFAULT_RECORDING_SHORTCUTS, mark: '' })).toMatchObject({ active: true, markActive: false });
+    expect(f.bindings.has(DEFAULT_RECORDING_SHORTCUTS.mark)).toBe(false);
+  });
+
+  it('keeps start/stop when the new default marker shortcut is occupied', async () => {
+    const f = setup();
+    f.blocked.add(DEFAULT_RECORDING_SHORTCUTS.mark);
+    expect(await f.manager.init()).toMatchObject({ active: true, markActive: false, notice: expect.stringContaining(DEFAULT_RECORDING_SHORTCUTS.mark) });
+    expect([...f.bindings.keys()]).toEqual([DEFAULT_RECORDING_SHORTCUTS.record, DEFAULT_RECORDING_SHORTCUTS.pause]);
+  });
+
 });
