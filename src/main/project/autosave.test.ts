@@ -149,6 +149,22 @@ describe('createAutosaveScheduler', () => {
     expect(saver.maxActive).toBe(1);
   });
 
+  it('flush never returns before an update arriving during the actual write', async () => {
+    const saver = recordingSaver();
+    saver.hold(true);
+    const scheduler = createAutosaveScheduler({ delayMs: 2000, save: saver.save });
+    scheduler.markDirty('old');
+    const flushing = scheduler.flush();
+    expect(saver.gates).toHaveLength(1);
+    scheduler.markDirty('new');
+    saver.hold(false);
+    saver.gates[0]?.resolve();
+    await flushing;
+    expect(saver.saved).toEqual(['old', 'new']);
+    expect(scheduler.dirty).toBe(false);
+    expect(saver.maxActive).toBe(1);
+  });
+
   it('reports failures, keeps the data dirty and retries on the next flush', async () => {
     const errors: unknown[] = [];
     let fail = true;

@@ -600,7 +600,11 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
 
       // Make the file on disk current before reading it again.
       const existing = entriesByKey.get(key);
-      if (existing !== undefined) await existing.scheduler.flush().catch(() => undefined);
+      if (existing !== undefined) {
+        const flushed = await flushEntry(existing);
+        // Never replace an open dirty project with an older disk snapshot.
+        if (!flushed.ok) return openFailed('write_failed', '工程中的修改尚未写入磁盘。请返回原工程重试保存。');
+      }
 
       const paths = projectPaths(real);
       let originalText: string;

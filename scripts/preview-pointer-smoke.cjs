@@ -19,6 +19,16 @@ dialog.showOpenDialog = async () => ({ canceled:false,filePaths:[dir] });
 let cancelledName = false;
 dialog.showSaveDialog = async (_window, opt) => ({ canceled:false,
   filePath:join(dir,cancelledName ? 'Cancelled.mp4' : opt.defaultPath) });
+// Opt-in regression checks for #28. Only the real synthetic project is touched.
+const faults = !baseline && process.env.FOCUSCAST_SAVE_FAULTS === '1';
+const probeRetry = faults && process.env.FOCUSCAST_POINTER_CASE === 'long';
+let delayRetry = false, diskBlocked = false, dialogsWhileBlocked = 0;
+const syntheticDialog = dialog.showSaveDialog;
+dialog.showSaveDialog = async (...args) => {
+  if (!diskBlocked) return syntheticDialog(...args);
+  dialogsWhileBlocked++;
+  return { canceled: true };
+};
 const cuts = .6, trim = 1.013, frames = [0,4,8];
 const rgba = { mp4: {}, gif: {} };
 let format = 'mp4', saveCount = 0, failSave = false, outbound = 0, watching = false;
@@ -28,6 +38,8 @@ ipcMain.handle = (channel, handler) => nativeHandle(channel, async (event, ...ar
   if (channel==='project:update') {
     saveCount++;
     savedSizes.push(args[1].style.cursor.size);
+    if (delayRetry) { delayRetry = false; await sleep(1800); }
+    if (failSave && probeRetry) delayRetry = true;
     if (failSave) { failSave = false; return { ok:false, errors:[{ message:'合成写入失败：用于验证重试' }] }; }
   }
   if (channel==='export:workerFrame' && frames.includes(args[0]) && !rgba[format][args[0]]) {
@@ -347,6 +359,25 @@ app.on('browser-window-created', (_event, win) => {
         await dbl();await precise(3.625);
         await watch("document.body.textContent.includes('合成写入失败')");
         await click('重试保存');
+        let paddingAccepted = false;
+        if (probeRetry) {
+          // Reproduce a slow retry. A locked field is fine. An accepted edit must round-trip.
+          await watch(`${get(input)}.disabled`);
+          paddingAccepted = await e(`(() => {
+            const section = [...document.querySelectorAll('details')]
+              .find(d => d.firstElementChild.textContent === '画面风格与镜头细节');
+            section.open = true;
+            const field = [...section.querySelectorAll('label')]
+              .find(l => l.textContent.trim() === '留白 (%)').querySelector('input');
+            if (field.matches(':disabled') || field.readOnly || field.closest('[inert]')) return false;
+            field.focus();
+            if (document.activeElement !== field) throw Error('Padding field could not be focused');
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '19');
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            field.blur();
+            return field.value === '19';
+          })()`);
+        }
         {const timeout=Date.now()+5000;while(out()!==3.625&&Date.now()<timeout)await sleep(30);}
         assert.equal(out(),3.625);
         assert.equal(savedSizes.at(-1),3.625);
@@ -366,9 +397,34 @@ app.on('browser-window-created', (_event, win) => {
           // Downgrade was active on the previous live session; compare two full-res readings.
           retained=await canvasHash();retainedEdge=await shortEdge();await reopen();
         }
+        if (probeRetry) {
+          assert.equal(paddingAccepted, false, 'Save retry must lock the whole workbench, not just the size slider');
+          const saved = JSON.parse(readFileSync(join(dir, 'project.json'), 'utf8'));
+          assert.equal(saved.style.frame.padding, .08, 'Attempt to edit while locked must not alter the model');
+        }
         assert.equal(await canvasHash(),retained);
         captures.reopen={size:3.625,shortEdge:retainedEdge,sameFramePixels:true};
         assert.equal(await e(`${button('撤销')}.disabled`),true,'history clears on close');
+        if (probeRetry) {
+          assert.equal(await e("document.querySelector('.project-preview__interaction').inert"),false);
+          const newlyEdited = await e(`(() => {
+            const section = [...document.querySelectorAll('details')]
+              .find(d => d.firstElementChild.textContent === '画面风格与镜头细节');
+            section.open = true;
+            const field = [...section.querySelectorAll('label')]
+              .find(l => l.textContent.trim() === '留白 (%)').querySelector('input');
+            if (field.matches(':disabled') || field.closest('[inert]')) return false;
+            field.focus();
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '19');
+            field.dispatchEvent(new Event('input', {bubbles:true}));
+            field.blur();
+            return true;
+          })()`);
+          assert.ok(newlyEdited,'editing resumed after retry');
+          await reopen();
+          assert.equal(JSON.parse(readFileSync(join(dir,'project.json'),'utf8')).style.frame.padding,.19);
+          captures.saveRetry={delayMs:1800,inert:true,paddingDuringLock:.08,paddingAfterUnlock:.19};
+        }
         if (process.env.FOCUSCAST_POINTER_REPORTS) {
           // Store only synthesized video and application chrome; no capture APIs are invoked.
           await e('document.querySelector(".project-preview").scrollTop=0');
@@ -380,6 +436,55 @@ app.on('browser-window-created', (_event, win) => {
           await key('Escape');await event('mouseReleased',bx+bw*.49,by);
         }
         if(shouldExport){
+          if (faults) {
+            // Force the real atomic write to fail. Do not mock project:update or project:flush.
+            const fs = require('node:fs/promises');
+            const tmp = join(dir, 'project.json.tmp');
+            const waitDisk = async (expected) => {
+              const limit = Date.now() + 6000;
+              while (out() !== expected && Date.now() < limit) await sleep(40);
+              assert.equal(out(), expected, 'The confirmed size must be written to disk');
+            };
+            await fs.mkdir(tmp);
+            diskBlocked = true;
+            try {
+              await e(`${get(input)}.focus()`);
+              await key('ArrowRight');
+              await watch(`+${get(input)}.value===3.725`);
+              await sleep(2900); // Longer than the 2 s autosave debounce.
+              assert.equal(out(), 3.625);
+              await e("document.querySelector('.export-panel').open=true");
+              await watch(`Boolean(${button('重试保存')})`);
+              await click('保存导出…');
+              await watch(`!${button('返回首页')}.disabled`);
+              await e(`(()=>{ const field=document.querySelector('[aria-label="导出格式"]');
+                Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(field,'gif');
+                field.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+              await click('保存导出…');
+              await watch(`!${button('返回首页')}.disabled`);
+              await e(`(()=>{ const field=document.querySelector('[aria-label="导出格式"]');
+                Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(field,'mp4');
+                field.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+              await click('返回首页');
+              await watch("document.body.textContent.includes('未关闭工程')");
+              await click('重试保存');
+              await watch(`!${button('重试保存')}.disabled`);
+              assert.equal(await e("document.querySelector('.project-preview__interaction').inert"),false);
+              const retry = await e(`Boolean(${button('重试保存')})`);
+              assert.deepEqual({ dialogsWhileBlocked, retry }, { dialogsWhileBlocked: 0, retry: true },
+                'Failed disk writes must offer retry and prevent the export dialog');
+            } finally {
+              diskBlocked = false;
+              await fs.rmdir(tmp);
+            }
+            await click('重试保存');
+            await waitDisk(3.725);
+            await e(`${get(input)}.focus()`);
+            await key('z',{modifiers:2});
+            await watch(`+${get(input)}.value===3.625`);
+            await waitDisk(3.625);
+            captures.diskFailure={dialogsWhileBlocked,shortReplay:true,closeStayedOpen:true,mp4:true,gif:true};
+          }
           await seek(trim);
           await click('修剪开头');
           await watch("Boolean(document.querySelector('.timeline__cut'))");

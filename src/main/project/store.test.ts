@@ -263,6 +263,8 @@ describe('atomic writes', () => {
     // Closing while the disk still fails keeps the project open with its unsaved data.
     expect(await store.close(prepared.projectId)).toMatchObject({ ok: false, reason: 'write_failed' });
     expect(store.getDir(prepared.projectId)).toBe(prepared.dir);
+    expect(await store.open(prepared.dir)).toMatchObject({ ok: false, reason: 'write_failed' });
+    expect(store.snapshot(prepared.projectId)?.duration).toBe(31);
 
     failWrites = false;
     expect(await store.close(prepared.projectId)).toEqual({ ok: true });

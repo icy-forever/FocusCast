@@ -19,7 +19,8 @@ import { estimateExportBytes, gifArgs, makeRawArgs, mixFilter, planExport, type 
 interface ExportDeps {
   readonly entryUrl: string;
   readonly webPrefs: () => WebPreferences;
-  readonly project: (id: string) => ProjectModel | undefined;
+  /** Persist the last accepted snapshot before showing native file selection. */
+  readonly project: (id: string) => Promise<ProjectModel | undefined>;
   readonly resolveMedia: ResolveMedia;
   readonly ffmpegPath: () => Promise<string>;
   readonly background: (projectId: string, ref: string) => Promise<BackgroundImage | null>;
@@ -246,7 +247,7 @@ export function createExportService(deps: ExportDeps) {
       if (job || choosing) return state;
       choosing = true;
       try {
-        const snapshot = deps.project(projectId);
+        const snapshot = await deps.project(projectId);
         if (!snapshot) throw new Error('请先打开并保存工程。');
         const plan = planExport(snapshot, options);
         const parent = BrowserWindow.fromWebContents(sender);

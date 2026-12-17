@@ -68,6 +68,19 @@
 - 命令与重现方法见下文。Linux SwiftShader 的合成耗时和时钟差不能替代参考硬件的 30 fps 或实际音画输出同步。人工鼠标到显示器发光的延迟、硬件显存、多屏 DPI / 负坐标、真实录制与硬编回退仍待实机。
 - 关联 [#22](https://github.com/icy-forever/FocusCast/issues/22)、[总路线图 #17](https://github.com/icy-forever/FocusCast/issues/17)、[验收 #27](https://github.com/icy-forever/FocusCast/issues/27)。设计依据为 [#20 第二轮](https://github.com/icy-forever/FocusCast/blob/7b80c00135c6c1173eb45e1f6eee4bbe40fdb5c9/docs/design-concepts/a-aperture/DESIGN.md)，不是设备或性能证据。
 
+### #28 实际写盘回归
+
+保持主进程 2 秒防抖。收到 `project:update` 成功只说明主进程接收了修改；保存准备、导出选址、退出和重开不能把这当成已写盘。渲染端在空闲窗口用既有 `project:flush` 核实，主进程导出在文件选择器之前再次确认。写盘失败保留确认画面和历史；重试已接受的版本不再提交一条历史。重新打开同一项目时如果写盘失败，拒绝读取旧快照覆盖原工程。
+
+2026-12-17 · Linux Electron / 软件 WebGL / FFmpeg，使用正式工程和实际临时目录。以下不是修改后的 Windows 设备验证：
+
+| 故障用例 | 原 #28 `c1daa19` | 修复后 |
+| --- | --- | --- |
+| 合成短片的 `project.json.tmp` 被同名空目录占用，3.625× → 3.725× | 仍弹出 1 次导出选址，未出现重试入口 | 空闲即提示；MP4 与 GIF 导出均不弹选址；关闭被阻止；第二次失败仍可编辑和重试。解除故障后写盘成功，一次撤销回 3.625× |
+| 长片模拟首次更新被拒，重试延迟 1800 ms，此时尝试留白 8% → 19% | 控件接受 19%，重开仍是 8% | 全工作台显式锁定，状态可见；成功后解锁，正常再改到 19%，重开保持 19% |
+
+另测过保存进行中才到来的更新、已有打开工程拒绝回退到旧文件、过时失败结果不污染新编辑。可用 `FOCUSCAST_SAVE_FAULTS=1` 与指针烟测一起复现，不影响默认测试。
+
 ### 复测
 
 ```sh

@@ -61,7 +61,11 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
   const [saves] = useState(() => createConfirmedSaves(async (snapshot: ProjectModel) => {
     const result = await window.api.invoke('project:update', opened.projectId, snapshot);
     return result.ok ? undefined : result.errors[0]?.message ?? '此次编辑尚未保存。';
+  }, async () => {
+    const result = await window.api.invoke('project:flush', opened.projectId);
+    return result.ok ? undefined : '工程尚未写入磁盘。确认目录可写后重试保存。';
   }, setSaveError));
+  useEffect(() => saves.cancelScheduled, [saves]);
   const scene = useMemo(() => load.type === 'ready' ? buildProjectScene(sceneInputs, load.source.events, load.source.keys) : null, [sceneInputs, load]);
   const readCursorSize = useCallback(() => confirmed.current.style.cursor.size, []);
 
@@ -122,7 +126,7 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
   }
   async function retrySave(): Promise<void> {
     if (!beginTransaction()) return;
-    try { await saves.enqueue(confirmed.current); } finally { endTransaction(); }
+    try { if (await saves.retry(confirmed.current)) setCloseError(''); } finally { endTransaction(); }
   }
   const close = async () => {
     if (!beginTransaction()) return;
@@ -133,13 +137,13 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
       if (['preparing', 'rendering', 'encoding'].includes(exportState.phase)) {
         setCloseError('还有导出在运行，等完成或取消后再关闭工程。'); return;
       }
-      if (!await saves.settled()) {
-        await saves.enqueue(confirmed.current);
-        if (!await saves.settled()) { setCloseError('有编辑尚未保存，未关闭工程。'); return; }
-      }
+      if (!await saves.settled()) { setCloseError('有编辑尚未保存，未关闭工程。'); return; }
       const result = await window.api.invoke('project:close', opened.projectId);
       if (result.ok) onHome();
-      else setCloseError('暂时不能关闭。确认工程已保存后重试。');
+      else {
+        if (result.reason === 'write_failed') setSaveError('工程尚未写入磁盘。确认目录可写后重试保存。');
+        setCloseError('暂时不能关闭。确认工程已保存后重试。');
+      }
     } catch {
       setCloseError('关闭工程失败，请重试。');
     } finally {
@@ -156,7 +160,7 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
           <div className="bench-label">{BRAND.editorLabel}</div>
           <h1 title={opened.dir.split(/[\\/]/).filter(Boolean).at(-1)}>{opened.dir.split(/[\\/]/).filter(Boolean).at(-1) ?? '工程预览'}</h1>
         </div>
-        <button type="button" onClick={() => void close()} disabled={closing}>返回首页</button>
+        <button type="button" onClick={() => void close()} disabled={closing || locked}>返回首页</button>
       </header>
       {(closeError || saveError) && <div className="project-preview__notice project-preview__status">
         <span role="alert">{closeError || saveError}</span>
@@ -166,10 +170,13 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
       {notices?.map((notice, i) => <p key={i} role="status" className="project-preview__notice">{notice}</p>)}
       {load.type === 'loading' && <p role="status" className="project-preview__notice">正在准备视频和镜头轨迹…</p>}
       {load.type === 'error' && <p role="alert" className="project-preview__notice">{load.message}</p>}
-      {load.type === 'ready' && scene && <PreviewSurface project={project} sceneInputs={sceneInputs} source={load.source} scene={scene}
+      {locked && <p className="project-preview__notice project-preview__status" role="status">正在确认工程保存，编辑暂不可用。</p>}
+      {load.type === 'ready' && scene && <fieldset className="project-preview__interaction" disabled={locked} inert={locked} aria-busy={locked} aria-label="编辑工作台">
+        <PreviewSurface project={project} sceneInputs={sceneInputs} source={load.source} scene={scene}
         sliderRef={slider} locked={locked} readCursorSize={readCursorSize} onCursorSize={editCursorSize}
         canUndo={history.canUndo} canRedo={history.canRedo} onEdit={edit}
-        onUndo={() => step('undo')} onRedo={() => step('redo')} projectId={opened.projectId} runExport={runExport} />}
+        onUndo={() => step('undo')} onRedo={() => step('redo')} projectId={opened.projectId} runExport={runExport} />
+      </fieldset>}
     </main>
   );
 }

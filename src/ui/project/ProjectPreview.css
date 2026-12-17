@@ -112,3 +112,5 @@
   padding: 6px 12px 8px; border-top: 1px solid var(--line); flex: none;
 }
 .project-preview__status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.project-preview__interaction { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
