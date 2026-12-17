@@ -16,5 +16,5 @@ export interface ProjectHomeState {
   readonly recent: readonly HomeProject[];
   readonly recover: readonly InterruptedRecording[];
 }
-export type RecoverResult = { readonly ok: true; readonly opened: ProjectOpenResult }
+export type RecoverResult = { readonly ok: true; readonly opened: ProjectOpenResult; readonly markerNotice?: string }
   | { readonly ok: false; readonly message: string };

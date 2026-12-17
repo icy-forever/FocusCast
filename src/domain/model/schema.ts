@@ -395,6 +395,14 @@ export const AudioMixSchema = z.strictObject({
   micMuted: z.boolean(),
 });
 
+/** Intentional recorder flag; seconds on the original source clock, never on the edited timeline. */
+export const MAX_MANUAL_MARKERS = 10_000;
+export const ManualMarkerSchema = z.strictObject({
+  id: nonEmpty.max(80),
+  t: seconds,
+  label: nonEmpty.max(80),
+});
+
 const ProjectObjectSchema = z.strictObject({
   formatVersion: z.literal(CURRENT_FORMAT_VERSION),
   media: ProjectMediaSchema,
@@ -413,6 +421,8 @@ const ProjectObjectSchema = z.strictObject({
   cutRanges: z.array(CutRangeSchema),
   /** Non-destructive clip boundaries, strictly increasing in Source_Time. */
   videoSplits: z.array(seconds).max(10_000),
+  /** Older projects omit this field. Equal times are allowed; IDs distinguish adjacent flags. */
+  manualMarkers: z.array(ManualMarkerSchema).max(MAX_MANUAL_MARKERS).optional(),
   /** Non-overlapping, in any order (Requirement 20.4). */
   speedRanges: z.array(SpeedRangeSchema),
   annotations: z.array(AnnotationSchema),
@@ -465,6 +475,18 @@ function checkProjectInvariants(p: ProjectShape, ctx: IssueSink): void {
       else seen.set(item.id, `${key}[${i}]`);
     });
   }
+
+  (p.manualMarkers ?? []).forEach((item, i, markers) => {
+    if (item.t > p.duration + EPS) {
+      addIssue(ctx, ['manualMarkers', i, 't'], 'Marker must not exceed the project duration');
+    }
+    if (i > 0 && item.t < markers[i - 1]!.t) {
+      addIssue(ctx, ['manualMarkers', i, 't'], 'Markers must be sorted by source time');
+    }
+    const owner = seen.get(item.id);
+    if (owner !== undefined) addIssue(ctx, ['manualMarkers', i, 'id'], 'Duplicate id "' + item.id + '" (already used by ' + owner + ')');
+    else seen.set(item.id, 'manualMarkers[' + i + ']');
+  });
 
   checkSortedNonOverlapping(p.zoomSegments, 'zoomSegments', ctx);
   checkNonOverlapping(p.speedRanges, 'speedRanges', ctx);
@@ -541,4 +563,5 @@ export type ProjectMedia = z.infer<typeof ProjectMediaSchema>;
 export type SourceFrameSize = z.infer<typeof SourceFrameSizeSchema>;
 export type Crop = z.infer<typeof CropSchema>;
 export type AudioMix = z.infer<typeof AudioMixSchema>;
+export type ManualMarker = z.infer<typeof ManualMarkerSchema>;
 export type ProjectModel = z.infer<typeof ProjectSchema>;

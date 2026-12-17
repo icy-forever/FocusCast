@@ -80,13 +80,18 @@ app.once('browser-window-created', (_event, window) => {
       await waitUntil(`Math.abs(Number(document.querySelector('canvas')?.dataset.sourceTime)-${time})<.02`);
     };
     try {
+      const compactRecorder = await waitUntil("document.querySelector('[data-recorder-dock]') ? 'new' : document.querySelector('.sp') ? 'old' : ''") === 'new';
+      if (compactRecorder) await evaluate("Array.from(document.querySelectorAll('.rec-dock__sources button')).find(b=>b.textContent.trim()==='显示器').click()");
       await waitUntil("document.querySelectorAll('.sp-card img').length === 2 && document.querySelectorAll('.sp-card img')[0].naturalWidth > 0");
       const width = await evaluate('innerWidth');
       assert.ok(width >= 1020, 'desktop layout viewport');
       await evaluate("document.querySelector('.sp-card').click()");
       await waitUntil("document.querySelector('.sp-card').getAttribute('aria-pressed')==='true'");
-      await waitUntil("Boolean(document.querySelector('.home__settings .recording-controls__primary:enabled'))");
-      await snapshot('01-capture-desk',true);
+      if (compactRecorder) {
+        await evaluate("Array.from(document.querySelectorAll('dialog button')).find(b=>b.textContent.trim()==='使用此来源').click()");
+        await waitUntil("Boolean(document.querySelector('.rec-dock__record:enabled')) && !document.querySelector('dialog[open]')");
+      } else await waitUntil("Boolean(document.querySelector('.home__settings .recording-controls__primary:enabled'))");
+      await snapshot('01-capture-desk',!compactRecorder);
       await evaluate("document.querySelector('.ope-entry__button').click()");
       await waitUntil("Boolean(document.querySelector('canvas[data-source-time]'))");
       await evaluate("document.querySelector('.export-panel').open = true");

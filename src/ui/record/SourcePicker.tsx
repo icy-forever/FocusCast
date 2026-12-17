@@ -2,11 +2,12 @@
  * Recording source picker (Requirements 1.1-1.3): monitors and windows from
  * `capture:listSources`, or a custom region chosen in the overlay opened by `capture:pickRegion`.
  *
- * Selection lives in local React state for now; `onSelectionChange` reports it to the parent.
+ * Draft selection is local; apply only after the user confirms the source.
  */
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -20,7 +21,8 @@ export type SourceSelection =
   /** Physical virtual-desktop pixels. */
   | { readonly kind: 'region'; readonly rect: Rect };
 
-type Tab = 'monitor' | 'window' | 'region';
+export type SourceTab = 'monitor' | 'window' | 'region';
+type Tab = SourceTab;
 
 const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
   { id: 'monitor', label: '显示器' },
@@ -194,33 +196,30 @@ function onGridKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
 // SourcePicker
 // ---------------------------------------------------------------------------------------------
 
-export interface SourcePickerProps {
-  readonly onSelectionChange?: (selection: SourceSelection | null) => void;
+interface SourcePickerProps {
+  readonly kind: SourceTab;
+  readonly selected: SourceSelection | null;
+  readonly onApply: (selection: SourceSelection) => void;
+  readonly onClose: () => void;
 }
 
-export function SourcePicker({ onSelectionChange }: SourcePickerProps) {
-  const [tab, setTab] = useState<Tab>('monitor');
+export function SourcePicker({ kind, selected, onApply, onClose }: SourcePickerProps) {
+  const [tab, setTab] = useState<Tab>(kind);
   const { list, refreshing, reload } = useSourceList();
-  const [selection, setSelection] = useState<SourceSelection | null>(null);
+  const [selection, setSelection] = useState<SourceSelection | null>(selected);
   const [aspect, setAspect] = useState<AspectLock>('16:9');
   const [picking, setPicking] = useState(false);
   const [pickFailed, setPickFailed] = useState(false);
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
-
-  // After a refresh, follow the selected source to its new entry, or drop it if it is gone.
-  useEffect(() => {
-    if (list.status !== 'ready') return;
-    setSelection((current) => {
-      if (!current || current.kind === 'region') return current;
-      const fresh = list.sources.find((s) => s.id === current.source.id);
-      if (!fresh) return null;
-      return fresh === current.source ? current : { kind: current.kind, source: fresh };
-    });
-  }, [list]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const regionButton = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
-    onSelectionChange?.(selection);
-  }, [selection, onSelectionChange]);
+    const el = dialog.current;
+    el?.showModal();
+    return () => el?.close();
+  }, []);
 
   const selectSource = useCallback((source: SourceInfo) => {
     setSelection({ kind: source.kind, source });
@@ -237,6 +236,7 @@ export function SourcePicker({ onSelectionChange }: SourcePickerProps) {
       setPickFailed(true);
     } finally {
       setPicking(false);
+      window.requestAnimationFrame(() => regionButton.current?.focus());
     }
   };
 
@@ -253,9 +253,23 @@ export function SourcePicker({ onSelectionChange }: SourcePickerProps) {
 
   const tabIndex = TABS.findIndex((t) => t.id === tab);
   const region = selection?.kind === 'region' ? selection.rect : null;
+  const candidate: SourceSelection | null = selection?.kind !== tab ? null :
+    selection.kind === 'region' ? selection :
+      list.status === 'ready' && list.sources.some((v) => v.id === selection.source.id) ? selection : null;
 
   return (
+    <dialog className="sp-dialog" ref={dialog} aria-labelledby={titleId}
+      onCancel={(e) => { e.preventDefault(); if (!picking) onClose(); }}
+      onClick={(e) => {
+        if (picking || e.target !== e.currentTarget) return;
+        const b = e.currentTarget.getBoundingClientRect();
+        if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) onClose();
+      }}>
     <section className="sp" aria-label="录制来源">
+      <div className="sp-dialog__heading">
+        <h2 id={titleId}>选择录制来源</h2>
+        <button type="button" disabled={picking} aria-label="取消选择来源" onClick={onClose}>×</button>
+      </div>
       <div className="sp-header">
         <div className="sp-tabs" role="tablist" aria-label="录制来源类型" onKeyDown={onTabsKeyDown}>
           <span
@@ -321,6 +335,7 @@ export function SourcePicker({ onSelectionChange }: SourcePickerProps) {
             <div className="sp-region__row">
               <button
                 type="button"
+                ref={regionButton}
                 className="sp-primary"
                 disabled={picking}
                 onClick={() => void pickRegion()}
@@ -354,7 +369,15 @@ export function SourcePicker({ onSelectionChange }: SourcePickerProps) {
           />
         )}
       </div>
+      <footer className="sp-dialog__actions">
+        <span>选定后回到录制台，不会自动开始。</span>
+        <button type="button" className="sp-ghost" disabled={picking} onClick={onClose}>取消</button>
+        <button type="button" className="sp-primary" disabled={picking || !candidate} onClick={() => {
+          if (candidate) onApply(candidate);
+        }}>使用此来源</button>
+      </footer>
     </section>
+    </dialog>
   );
 }
 
