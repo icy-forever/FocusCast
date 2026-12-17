@@ -13,6 +13,7 @@
  *     newer or foreign writer fails with a precise path instead of losing data on the next save.
  */
 import { z } from 'zod';
+import { CURSOR_SIZE } from './cursorSize';
 
 /** Current `project.json` format version. Bump it together with a migration (task 4.2). */
 export const CURRENT_FORMAT_VERSION = 2;
@@ -249,7 +250,7 @@ export const CursorStyleSchema = z.strictObject({
   hidden: z.boolean(),
   style: z.enum(['system', 'macos', 'windows', 'dot']),
   /** Multiplier of the native cursor size in Source_Frame pixels; grows with the zoom (11.4). */
-  size: between(0.5, 4),
+  size: between(CURSOR_SIZE.min, CURSOR_SIZE.max),
   /** 0 draws the raw recorded positions (11.2). */
   smoothing: between(0, 100),
   tilt: z.strictObject({ enabled: z.boolean(), maxDeg: between(0, 30) }),

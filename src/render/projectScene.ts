@@ -38,7 +38,9 @@ export function buildProjectScene(snapshot: DeepReadonly<ProjectModel>, events: 
   const webcamTrack = buildWebcamTrack(Boolean(project.media.webcam), project.layoutSegments, project.style.webcam);
   return {
     time, camera, cursor, pointer,
-    frameAt(sourceTime: number, shortEdge: number, quality: RenderQuality): FrameContext {
+    // Size is independent of the cursor path, camera trajectory and press envelope.
+    // The export caller omits the override and uses only its confirmed project snapshot.
+    frameAt(sourceTime: number, shortEdge: number, quality: RenderQuality, size = project.style.cursor.size): FrameContext {
       const base = atResolution(shortEdge);
       const view = camera.viewportAt(sourceTime);
       const webcam = webcamTrack(sourceTime, base.canvas.width, base.canvas.height, view.scale);
@@ -51,13 +53,16 @@ export function buildProjectScene(snapshot: DeepReadonly<ProjectModel>, events: 
           y: (base.canvas.height - old.h * ratio) / 2, w: old.w * ratio, h: old.h * ratio },
         cornerRadiusPx: base.cornerRadiusPx * ratio,
       };
-      const style = split === 0 ? project.style : { ...project.style, zoomMode: 'content' as const };
+      const baseStyle = size === project.style.cursor.size ? project.style : {
+        ...project.style, cursor: { ...project.style.cursor, size },
+      };
+      const style = split === 0 ? baseStyle : { ...baseStyle, zoomMode: 'content' as const };
       return {
         layout, quality, style, crop: project.crop, sourceFrame: project.sourceFrame,
         viewport: clampViewport(view, layout, style.zoomMode),
         cameraVelocity: camera.velocityAt(sourceTime),
         playbackSpeed: time.speedAt(sourceTime),
-        pointer: pointer.at(sourceTime), annotations: annotationsAt(project.annotations, sourceTime),
+        pointer: pointer.at(sourceTime, size), annotations: annotationsAt(project.annotations, sourceTime),
         keys: keystroke(sourceTime), webcam,
       };
     },

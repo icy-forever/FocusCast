@@ -11,13 +11,15 @@ import { captureToSource } from '../../domain/coords';
 import type { ProjectModel, ZoomSegment } from '../../domain/model';
 import type { PreviewInputEvent, TrackWaveform } from '../../shared/preview';
 import { StyleControls } from './StyleControls';
+import { ClockMarker } from './ClockMarker';
+import { useEditorTime, type EditorClock } from './editorClock';
 import './TimelineEditor.css';
 
 export interface TimelineProps {
   readonly project: ProjectModel;
   readonly time: TimeMapper;
   readonly fps: number;
-  readonly output: number;
+  readonly clock: EditorClock;
   readonly events: readonly PreviewInputEvent[];
   readonly systemWaveform?: TrackWaveform;
   readonly micWaveform?: TrackWaveform;
@@ -84,10 +86,8 @@ export function TimelineEditor(p: TimelineProps) {
   const trimDrag = useRef<{ edge: TrimEdge; x: number; from: number; px: number; next?: number } | null>(null);
   const [trimGhost, setTrimGhost] = useState<number>();
   const lane = useRef<HTMLDivElement>(null);
-  const source = p.time.toSource(p.output);
-  const [a, b] = [spanStart ?? p.output, spanEnd ?? p.output].map((t) => clamp(t, 0, total));
-  const interval = { start: Math.min(a!, b!), end: Math.max(a!, b!) };
-  const hasSelection = interval.end - interval.start > 1e-6;
+  const source = () => p.time.toSource(p.clock.get());
+  const interval = () => selectedInterval(spanStart, spanEnd, p.clock.get(), total);
   const zooms = draft ?? p.project.zoomSegments;
   const clips = useMemo(() => videoClips(p.project.videoSplits, p.time), [p.project.videoSplits, p.time]);
   const currentClip = clips.find((clip) => clip.start === clipId);
@@ -109,7 +109,7 @@ export function TimelineEditor(p: TimelineProps) {
 
   function makeZoom() {
     const shotId = id();
-    const added = addManualZoom(p.project.zoomSegments, source, p.project.duration, shotId);
+    const added = addManualZoom(p.project.zoomSegments, source(), p.project.duration, shotId);
     if (!added) { setNotice('播放头之后没有至少 0.5 秒的空白，先移动播放头。'); return; }
     edit({ zoomSegments: added });
     setSelection([shotId]);
@@ -161,7 +161,7 @@ export function TimelineEditor(p: TimelineProps) {
     const px = event.clientX - job.startClientX;
     if (Math.abs(px) < 2 && !job.moved) return;
     job.moved = true;
-    const nearby = [p.output, ...clickMarks, ...p.time.cutBoundariesOutput()];
+    const nearby = [p.clock.get(), ...clickMarks, ...p.time.cutBoundariesOutput()];
     for (const other of p.project.zoomSegments) {
       if (other.id === job.id) continue;
       const span = timelineSpan(p.time, other.start, other.end);
@@ -195,7 +195,7 @@ export function TimelineEditor(p: TimelineProps) {
     const d = trimDrag.current;
     if (!d || d.px < 1 || (d.next === undefined && Math.abs(event.clientX - d.x) < 2)) return;
     const t = d.from + (event.clientX - d.x) / d.px;
-    const snap = snapTimelineTime(t, [p.output, ...clickMarks, ...p.time.cutBoundariesOutput()], d.px, event.altKey);
+    const snap = snapTimelineTime(t, [p.clock.get(), ...clickMarks, ...p.time.cutBoundariesOutput()], d.px, event.altKey);
     d.next = trimSourceAt(p.time, d.edge, snap);
     setTrimGhost(clamp(snap, 0, total));
   }
@@ -210,17 +210,18 @@ export function TimelineEditor(p: TimelineProps) {
     setClipId(clip.start); setSelection([]); setSpeedId(undefined);
   }
   function split() {
-    const next = splitVideo(p.project.videoSplits, p.time, p.output, p.fps);
+    const next = splitVideo(p.project.videoSplits, p.time, p.clock.get(), p.fps);
     if (!next) { setNotice('分割点应在可见片段内部，并给两边至少留一帧。'); return; }
     edit({ videoSplits: next });
-    setClipId(p.time.toSource(p.output)); setSelection([]); setSpeedId(undefined);
+    setClipId(p.time.toSource(p.clock.get())); setSelection([]); setSpeedId(undefined);
   }
 
   function cut() {
-    if (!hasSelection) { setNotice('先设区间起点和终点，再剪切。'); return; }
-    edit({ cutRanges: addCutFromOutputSelection(p.project, interval.start, interval.end, id) });
+    const chosen = interval();
+    if (!chosen) { setNotice('先设区间起点和终点，再剪切。'); return; }
+    edit({ cutRanges: addCutFromOutputSelection(p.project, chosen.start, chosen.end, id) });
     setSpanStart(undefined); setSpanEnd(undefined);
-    p.onSeek(interval.start);
+    p.onSeek(chosen.start);
   }
 
   function regen() {
@@ -253,7 +254,7 @@ export function TimelineEditor(p: TimelineProps) {
       } else if (key === 'delete') { e.preventDefault(); deleteSelected(); }
       else if (e.code === 'Space' && e.target === e.currentTarget) { e.preventDefault(); p.onPlay(); }
       else if (key === 'arrowleft' || key === 'arrowright') {
-        e.preventDefault(); p.onSeek(p.output + (key === 'arrowleft' ? -1 : 1) / p.fps);
+        e.preventDefault(); p.onSeek(p.clock.get() + (key === 'arrowleft' ? -1 : 1) / p.fps);
       } else if (key === 's' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); split(); }
     }}>
       <div className="timeline__head">
@@ -311,7 +312,7 @@ export function TimelineEditor(p: TimelineProps) {
                 if (next !== undefined) changeTrim(edge, next);
               }}>{edge === 'start' ? '❯' : '❮'}</button>)}
             {trimGhost !== undefined && <span className="timeline__trim-ghost" style={{ left: atPct(trimGhost) }} />}
-            {hasSelection && <span className="timeline__span" style={itemStyle(interval.start, interval.end)} />}
+            <SelectionSpan clock={p.clock} start={spanStart} end={spanEnd} total={total} />
             {clickMarks.map((t, i) => <span key={i} className="timeline__click" style={{ left: atPct(t) }} />)}
             {p.time.cuts().map((m, i) => <button key={i} type="button" className="timeline__cut" style={{ left: atPct(m.outputTime) }}
               title={`恢复剪切 ${fmt(m.sourceStart)} 到 ${fmt(m.sourceEnd)}`} onClick={() => edit({ cutRanges: restoreCut(p.project.cutRanges, m) })}>◆</button>)}
@@ -347,22 +348,24 @@ export function TimelineEditor(p: TimelineProps) {
           </div>)}
           {p.project.media.audioSystem && <Waveform name="系统声音" wave={p.systemWaveform} time={p.time} />}
           {p.project.media.audioMic && <Waveform name="麦克风" wave={p.micWaveform} time={p.time} />}
-          <span className="timeline__playhead" style={{ left: atPct(p.output) }} />
+          <ClockMarker className="timeline__playhead" clock={p.clock} total={total} />
         </div>
       </div>
       <div className="timeline__actions">
-        <button type="button" onClick={() => setSpanStart(p.output)}>区间起点 {spanStart !== undefined ? fmt(spanStart) : ''}</button>
-        <button type="button" onClick={() => setSpanEnd(p.output)}>区间终点 {spanEnd !== undefined ? fmt(spanEnd) : ''}</button>
-        <button type="button" onClick={cut} disabled={!hasSelection}>剪掉区间</button>
+        <button type="button" onClick={() => setSpanStart(p.clock.get())}>区间起点 {spanStart !== undefined ? fmt(spanStart) : ''}</button>
+        <button type="button" onClick={() => setSpanEnd(p.clock.get())}>区间终点 {spanEnd !== undefined ? fmt(spanEnd) : ''}</button>
+        <RangeAction clock={p.clock} start={spanStart} end={spanEnd} total={total} onClick={cut}>剪掉区间</RangeAction>
         <label>区间倍速 <select value={speed} onChange={(e) => setSpeed(Number(e.currentTarget.value))}>
           {[0.25, 1, ...SPEED_PRESETS].sort((x, y) => x - y).map((s) => <option key={s} value={s}>{s}×</option>)}
         </select></label>
-        <button type="button" disabled={!hasSelection} onClick={() => {
-          edit({ speedRanges: insertSpeedFromOutputSelection(p.project, interval.start, interval.end, speed, id) });
+        <RangeAction clock={p.clock} start={spanStart} end={spanEnd} total={total} onClick={() => {
+          const chosen = interval();
+          if (!chosen) return;
+          edit({ speedRanges: insertSpeedFromOutputSelection(p.project, chosen.start, chosen.end, speed, id) });
           setSpanStart(undefined); setSpanEnd(undefined);
-        }}>应用倍速</button>
-        <button type="button" onClick={() => edit({ cutRanges: setTrimStart(p.project.cutRanges, source, p.project.duration) })}>修剪开头</button>
-        <button type="button" onClick={() => edit({ cutRanges: setTrimEnd(p.project.cutRanges, source, p.project.duration) })}>修剪结尾</button>
+        }}>应用倍速</RangeAction>
+        <button type="button" onClick={() => edit({ cutRanges: setTrimStart(p.project.cutRanges, source(), p.project.duration) })}>修剪开头</button>
+        <button type="button" onClick={() => edit({ cutRanges: setTrimEnd(p.project.cutRanges, source(), p.project.duration) })}>修剪结尾</button>
       </div>
       {currentClip && currentClip.start > 0 && <fieldset className="timeline__inspector">
         <legend>视频片段（源时间 {fmt(currentClip.start)} 至 {fmt(currentClip.end)}）</legend>
@@ -438,4 +441,24 @@ export function TimelineEditor(p: TimelineProps) {
       {notice && <p role="status" className="timeline__notice">{notice}</p>}
     </section>
   );
+}
+
+interface SelectionProps {
+  readonly clock: EditorClock; readonly start?: number; readonly end?: number; readonly total: number;
+}
+function selectedInterval(start: number | undefined, end: number | undefined, output: number, total: number) {
+  const a = clamp(start ?? output, 0, total);
+  const b = clamp(end ?? output, 0, total);
+  return Math.abs(a - b) > 1e-6 ? { start: Math.min(a, b), end: Math.max(a, b) } : undefined;
+}
+function SelectionSpan({ clock, start, end, total }: SelectionProps) {
+  const output = useEditorTime(clock, (start === undefined) !== (end === undefined));
+  const range = selectedInterval(start, end, output, total);
+  if (!range || total <= 0) return null;
+  return <span className="timeline__span" style={{ left: `${100 * range.start / total}%`,
+    width: `${100 * (range.end - range.start) / total}%` }} />;
+}
+function RangeAction({ clock, start, end, total, onClick, children }: SelectionProps & { onClick: () => void; children: string }) {
+  const output = useEditorTime(clock, (start === undefined) !== (end === undefined));
+  return <button type="button" disabled={!selectedInterval(start, end, output, total)} onClick={onClick}>{children}</button>;
 }

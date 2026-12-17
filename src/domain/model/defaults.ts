@@ -1,3 +1,4 @@
+import { CURSOR_SIZE } from './cursorSize';
 import { deepClone, deepFreeze, type DeepReadonly } from '../util/clone';
 import {
   CURRENT_FORMAT_VERSION,
@@ -53,7 +54,7 @@ export function createDefaultStyle(): Style {
     cursor: {
       hidden: false,
       style: 'macos',
-      size: 1.5,
+      size: CURSOR_SIZE.initial,
       smoothing: 60,
       tilt: { enabled: true, maxDeg: 15 },
       idleHide: { enabled: true, seconds: 3 },

@@ -139,7 +139,7 @@ export function buildPointerEffects(events: readonly InputEvent[], track: Cursor
 
   return {
     clickedBetween,
-    at(sourceT: number): PointerDrawStates {
+    at(sourceT: number, size = style.cursor.size): PointerDrawStates {
       const output = time.toOutput(sourceT);
       const clickStyle = style.clickEffect.style;
       const effects: ClickDraw[] = output === null || clickStyle === 'none' ? []
@@ -165,7 +165,7 @@ export function buildPointerEffects(events: readonly InputEvent[], track: Cursor
       return {
         cursor: {
           position: { x: position.x, y: position.y }, shape, skin: style.cursor.style,
-          tilt, alpha, size: style.cursor.size * presses.at(sourceT),
+          tilt, alpha, size: size * presses.at(sourceT),
           movement: {
             x: strength * velocity.vx / (1 - crop.left - crop.right),
             y: strength * velocity.vy / (1 - crop.top - crop.bottom),

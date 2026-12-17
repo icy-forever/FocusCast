@@ -148,7 +148,11 @@ void app.whenReady().then(() => {
   }) : undefined;
   const exporter = createExportService({
     entryUrl, webPrefs: () => secureWebPreferences(PRELOAD_PATH),
-    project: projectStore.snapshot,
+    project: async (id) => {
+      const result = await projectStore.flush(id);
+      if (!result.ok) throw new Error('工程尚未写入磁盘。请重试保存后导出。');
+      return projectStore.snapshot(id);
+    },
     resolveMedia: (id, key) => projectStore.resolveMedia(id, key),
     ffmpegPath: async () => (await getCaptureCapabilities()).ffmpegPath,
     background: backgroundAssets.get,
