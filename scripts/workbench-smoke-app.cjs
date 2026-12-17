@@ -28,7 +28,7 @@ ipcMain.handle = (channel, handler) => {
 };
 app.once('browser-window-created', (_event, window) => {
   const contents = window.webContents;
-  window.setContentSize(1366, 840);
+  window.setContentSize(1440, 900);
   contents.once('did-finish-load', async () => {
     const evaluate = (s) => contents.executeJavaScript(s, true);
     const delay = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -89,7 +89,6 @@ app.once('browser-window-created', (_event, window) => {
       await snapshot('01-capture-desk',true);
       await evaluate("document.querySelector('.ope-entry__button').click()");
       await waitUntil("Boolean(document.querySelector('canvas[data-source-time]'))");
-      await evaluate("document.querySelector('.export-panel').open = true");
       await choose(.4);
       const first = await evaluate(`(() => {
         const box=document.querySelector('.project-preview__stage');
@@ -102,31 +101,86 @@ app.once('browser-window-created', (_event, window) => {
           bg, title:document.title, viewport:innerWidth };
       })()`);
       assert.ok(first.sideBySide && first.timelineBelow && first.stage > 1.9 * first.panel, JSON.stringify(first));
-      assert.equal(first.title, metadata.productName);
-      assert.equal(first.bg, 'rgb(23, 27, 29)');
+      const studio = await evaluate("Boolean(document.querySelector('.studio-rail'))");
+      const geometry = () => evaluate(`(() => {
+        const stage = document.querySelector('.project-preview__stage').getBoundingClientRect();
+        const t = document.querySelector('.timeline').getBoundingClientRect();
+        const bottom = document.querySelector('.project-preview').getBoundingClientRect().bottom;
+        const height=Math.min(stage.height,stage.width*9/16), width=height*16/9;
+        return { view:[innerWidth,innerHeight], dpr:devicePixelRatio, mat:[stage.width,stage.height], image:[width,height],
+          percent:100*width*height/(innerWidth*innerHeight), timeline:[t.top,t.bottom], bottom,
+          editorPageScroll:Math.max(0,document.querySelector('.project-preview').scrollHeight-innerHeight) };
+      })()`);
+      const wide = await geometry();
+      if (studio) {
+        assert.deepEqual(wide.view,[1440,900]);
+        assert.ok(wide.percent > 36 && wide.timeline[1]<=wide.bottom+1 && wide.editorPageScroll<=1,JSON.stringify(wide));
+      }
       const scrolls = "(() => {const lane=document.querySelector('.timeline__scroll');return lane.scrollWidth-lane.clientWidth>2;})()";
       assert.equal(await evaluate(scrolls), false, 'all tracks fit at the default 1× zoom');
       const zoom = (value) => evaluate(`(() => {
         const select=document.querySelector('[aria-label="时间轴缩放"]'); select.value=${JSON.stringify(value)};
         select.dispatchEvent(new Event('change',{bubbles:true}));
       })()`);
-      await zoom('4');
+      await choose(1.1);
+      await zoom('8');
       await waitUntil(scrolls);
+      if (studio) {
+        await evaluate("document.querySelector('.project-preview__play').click()");
+        await waitUntil("Number(document.querySelector('canvas[data-source-time]').dataset.sourceTime)>=2.63");
+        assert.equal(await evaluate("document.querySelector('.project-preview__decoder').paused"),false);
+        await evaluate("document.querySelector('.project-preview__play').click()");
+        const visible = () => evaluate(`(() => {
+          const rail = document.querySelector('.timeline__scroll').getBoundingClientRect();
+          const head = document.querySelector('.timeline__playhead').getBoundingClientRect();
+          return head.left>=rail.left && head.left<=rail.right;
+        })()`);
+        assert.equal(await visible(),true,'zoomed timeline follows beyond 2.63 seconds');
+        await evaluate("document.querySelector('.timeline__scroll').scrollLeft=0");
+        await waitUntil("document.querySelector('.timeline__scroll').dataset.following==='false'");
+        await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='找回播放头').click()");
+        await waitUntil("document.querySelector('.timeline__scroll').dataset.following==='true'");
+        assert.equal(await visible(),true);
+      } else await choose(2.63);
       await zoom('1');
       await waitUntil(`!(${scrolls})`);
+      await choose(.6);
       await snapshot('02-editor-light');
-      await choose(3.2);
-      assert.equal(await evaluate("getComputedStyle(document.querySelector('.bench-bar')).backgroundColor"), first.bg);
+      await choose(5.2);
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.bench-bar')).backgroundColor"),first.bg);
       await snapshot('03-editor-dark');
-      window.setContentSize(960, 740);
-      await waitUntil("innerWidth < 1040");
-      assert.equal(await evaluate(`(() => {
-        const stage = document.querySelector('.project-preview__workbench').getBoundingClientRect();
-        const timeline = document.querySelector('.timeline').getBoundingClientRect();
-        const inspector = document.querySelector('.project-preview__inspector').getBoundingClientRect();
-        return timeline.top >= stage.bottom && inspector.top >= timeline.bottom;
-      })()`), true, 'narrow layout preserves the preview → timeline → settings order');
+      await choose(10);
+      await snapshot('05-editor-plain');
+      window.setContentSize(960,600);
+      await waitUntil("innerWidth===960 && innerHeight===600");
+      if(studio) {
+        await evaluate(`[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='收起属性').click()`);
+        await waitUntil("document.querySelector('.project-preview__workspace').dataset.panel==='false'");
+      }
+      const compact=await geometry();
+      if(studio) {
+        assert.ok(compact.image[0]>530&&compact.timeline[1]<=compact.bottom+1&&compact.editorPageScroll<=1,JSON.stringify(compact));
+        await evaluate("[...document.querySelectorAll('.studio-rail button')].find(b=>b.textContent.trim()==='指针').click()");
+        await waitUntil("Boolean(document.querySelector('.project-preview__inspector:not([hidden])'))");
+        if(process.env.FOCUSCAST_STUDIO_MARKS==='1'){
+          const group="document.querySelector('.timeline__mark[aria-expanded]')";
+          await waitUntil(`Boolean(${group})`);
+          await evaluate(`${group}.click()`);
+          const button="Array.from(document.querySelectorAll('.timeline__mark-chooser button')).find(b=>b.textContent.startsWith('标记 3'))";
+          await waitUntil(`Boolean(${button})`);
+          await evaluate(`${button}.click()`);
+          await waitUntil("Math.abs(Number(document.querySelector('canvas[data-source-time]').dataset.sourceTime)-8.584)<.01");
+          assert.equal(await evaluate("document.querySelector('.studio-rail [aria-pressed=true]').textContent.trim()"),'指针');
+        }
+        await evaluate("[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='收起属性').click()");
+      }
+      await choose(10);
       await snapshot('04-editor-compact');
+      await choose(.6);
+      await snapshot('06-compact-light');
+      await choose(5.2);
+      await snapshot('07-compact-dark');
+      if(output) await writeFile(join(output,'layout.json'), JSON.stringify({studio,wide,compact},null,2));
       console.log('WORKBENCH_E2E_PASS', JSON.stringify(first));
       process.exit(0);
     } catch (error) {

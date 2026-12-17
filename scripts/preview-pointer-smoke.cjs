@@ -192,6 +192,11 @@ app.on('browser-window-created', (_event, win) => {
       await cdp('Input.dispatchKeyEvent',{type:'rawKeyDown',key,code:mapped[key]||key,windowsVirtualKeyCode:vk[key],...option});
       await cdp('Input.dispatchKeyEvent',{type:'keyUp',key,code:mapped[key]||key,windowsVirtualKeyCode:vk[key],...option});
     };
+    const studioTool=async(name)=>{
+      const selector=`[...document.querySelectorAll('.studio-rail button')].find(b=>b.textContent.trim()===${JSON.stringify(name)})`;
+      if(await e(`Boolean(${selector}) && ${selector}.getAttribute('aria-pressed')!=='true'`))await e(`${selector}.click()`);
+    };
+    const exportDefault=()=>e("document.querySelector('.export-panel') && document.querySelector('.export-panel').open");
     const sliderValue=()=>e(`+${get(input)}.value`);
     const oldField=`[...document.querySelectorAll('label')].find(l=>l.textContent.trim()==='光标大小')?.querySelector('input[type="number"]')`;
     const timings={};
@@ -246,6 +251,7 @@ app.on('browser-window-created', (_event, win) => {
         captures.oldNumber={latencyMs:distribution(ms),resourceBuilds:delta(await counts(),used),updates:saveCount-saves,
           firstCommitPaused:await e('document.querySelector(".project-preview__decoder").paused')};
       }else{
+        await studioTool('指针');
         assert.equal(await sliderValue(),startSize);
         await e(`${get(input)}.focus()`);
         assert.equal(await e(`document.activeElement===${get(input)} && ${get(input)}.matches(':focus-visible')`),true);
@@ -387,6 +393,7 @@ app.on('browser-window-created', (_event, win) => {
           await watch(`Boolean(${button('打开工程')})`);
           await click('打开工程');
           await watch(`Boolean(${get(input)})`);
+          await studioTool('指针');
           await seek(mid);
           assert.equal(await sliderValue(),3.625,'old schema >2.8 must round-trip unchanged');
         };
@@ -407,6 +414,7 @@ app.on('browser-window-created', (_event, win) => {
         assert.equal(await e(`${button('撤销')}.disabled`),true,'history clears on close');
         if (probeRetry) {
           assert.equal(await e("document.querySelector('.project-preview__interaction').inert"),false);
+          await studioTool('画面');
           const newlyEdited = await e(`(() => {
             const section = [...document.querySelectorAll('details')]
               .find(d => d.firstElementChild.textContent === '画面风格与镜头细节');
@@ -505,10 +513,13 @@ app.on('browser-window-created', (_event, win) => {
                 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'1920');
                 field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
             }
-            // Start with an unconfirmed gesture; invoke through the actual export button.
+            // Hide the menu during the body gesture: the top-level command can be
+            // invoked independently without a pointer hitting the popup's covered area.
+            if (await exportDefault()) await e("document.querySelector('.export-panel').open=false");
             const [bx,by,bw]=await point();
             await event('mousePressed',bx+bw*.55,by);await event('mouseMoved',bx+bw*.44,by);
             const beforeSave=saveCount;
+            await e("document.querySelector('.export-panel').open=true");
             await click('保存导出…');
             await event('mouseReleased',bx+bw*.44,by);
             await watch(`document.querySelector('.export-panel').innerText.includes('已导出 FocusCast.${format}')`,45000);

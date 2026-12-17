@@ -9,7 +9,7 @@ app.whenReady().then(async () => {
   const frames = JSON.parse(await readFile(join(fixture, 'frames.json'), 'utf8'));
   const window = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
   await window.loadURL('about:blank');
-  for (const name of ['light', 'dark']) {
+  for (const name of Object.keys(frames)) {
     const svg = Buffer.from(frames[name]).toString('base64');
     const data = await window.webContents.executeJavaScript(`(async () => {
       const image = new Image();

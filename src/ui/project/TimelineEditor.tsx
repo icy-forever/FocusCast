@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as Pointer } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Pointer } from 'react';
+import { createPortal } from 'react-dom';
 import { trimSourceAt, type TrimEdge } from '../../domain/videoTrim';
 import { splitVideo, videoClips, type VideoClip } from '../../domain/videoClips';
 import type { TimeMapper } from '../../domain/timeMapper';
@@ -11,6 +12,9 @@ import { captureToSource } from '../../domain/coords';
 import type { ProjectModel, ZoomSegment } from '../../domain/model';
 import type { PreviewInputEvent, TrackWaveform } from '../../shared/preview';
 import { StyleControls } from './StyleControls';
+import { VideoStrip } from './VideoStrip';
+import type { StudioTool } from './studioTools';
+import { followScroll, groupMarks, visibleMarks, type ManualMark } from './timelineNavigators';
 import { ClockMarker } from './ClockMarker';
 import { useEditorTime, type EditorClock } from './editorClock';
 import './TimelineEditor.css';
@@ -23,8 +27,11 @@ export interface TimelineProps {
   readonly events: readonly PreviewInputEvent[];
   readonly systemWaveform?: TrackWaveform;
   readonly micWaveform?: TrackWaveform;
-  readonly canUndo: boolean;
-  readonly canRedo: boolean;
+  readonly inspector: HTMLDivElement | null;
+  readonly tool: StudioTool;
+  readonly film: string;
+  readonly playing: boolean;
+  readonly lensCurve: readonly number[];
   readonly selectedFocus: string | null;
   readonly onFocus: (id: string | null) => void;
   readonly onSeek: (t: number) => void;
@@ -86,6 +93,31 @@ export function TimelineEditor(p: TimelineProps) {
   const trimDrag = useRef<{ edge: TrimEdge; x: number; from: number; px: number; next?: number } | null>(null);
   const [trimGhost, setTrimGhost] = useState<number>();
   const lane = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const [following, setFollowing] = useState(true);
+  const previousScroll = useRef(0);
+  const expectedScroll = useRef<number | null>(null);
+  const [axisWidth, setAxisWidth] = useState(720);
+  const [openedMarks, setOpenedMarks] = useState<string>();
+  const markers = (p.project as ProjectModel & { manualMarkers?: readonly ManualMark[] }).manualMarkers;
+  const timelineMarks = useMemo(() => visibleMarks(markers ?? [], p.time), [markers, p.time]);
+  const groups = useMemo(() => groupMarks(timelineMarks,total,axisWidth),[timelineMarks,total,axisWidth]);
+  const openedGroup = groups.find((group) => group[0]?.id === openedMarks);
+  useEffect(() => {
+    const scroll = viewport.current, axis = lane.current;
+    if (!scroll || !axis) return;
+    const sync = () => {
+      const width = axis.clientWidth;
+      if (!following || !width || !total) return;
+      const head = axis.offsetLeft + p.clock.get() / total * width;
+      const next = followScroll(head, scroll.scrollLeft, scroll.clientWidth, scroll.scrollWidth - scroll.clientWidth);
+      if (Math.abs(next - scroll.scrollLeft) > 1) { expectedScroll.current = next; scroll.scrollLeft = next; }
+    };
+    const resize = new ResizeObserver(() => { setAxisWidth(axis.clientWidth); sync(); });
+    resize.observe(axis); resize.observe(scroll); sync();
+    const unsubscribe = p.clock.subscribe(sync);
+    return () => { resize.disconnect(); unsubscribe(); };
+  }, [p.clock, total, zoom, following]);
   const source = () => p.time.toSource(p.clock.get());
   const interval = () => selectedInterval(spanStart, spanEnd, p.clock.get(), total);
   const zooms = draft ?? p.project.zoomSegments;
@@ -244,9 +276,10 @@ export function TimelineEditor(p: TimelineProps) {
     { name: '按键', data: p.project.keystrokeHideRanges, active: p.project.style.keystroke.enabled },
   ] as const;
 
-  return (
+  return <>
     <section className="timeline" aria-label="多轨时间轴" tabIndex={0} onKeyDown={(e) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement ||
+        (e.target instanceof HTMLElement && e.target.isContentEditable)) return;
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && key === 'z') {
         e.preventDefault();
@@ -265,17 +298,30 @@ export function TimelineEditor(p: TimelineProps) {
         </div>
       </div>
       <header className="timeline__commands">
-        <button type="button" disabled={!p.canUndo} onClick={p.onUndo}>撤销</button>
-        <button type="button" disabled={!p.canRedo} onClick={p.onRedo}>重做</button>
         <button type="button" onClick={makeZoom}>添加缩放</button>
         <button type="button" onClick={regen}>重生成自动缩放</button>
         <button type="button" onClick={split} disabled={!total}>在播放头分割视频</button>
         <button type="button" onClick={deleteSelected} disabled={selection.length === 0 && !speedId && (!currentClip || clips.length < 2)}>删除选中项</button>
-        <label>时间轴缩放 <select aria-label="时间轴缩放" value={zoom} onChange={(e) => setZoom(Number(e.currentTarget.value))}>
+        <label className="timeline__zoom">时间轴缩放 <select aria-label="时间轴缩放" value={zoom} onChange={(e) => {
+          expectedScroll.current = null; setFollowing(true); setZoom(Number(e.currentTarget.value));
+        }}>
           {[1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024].map((factor) => <option key={factor} value={factor}>{factor}×</option>)}
         </select></label>
+        <button type="button" aria-pressed={following} onClick={() => setFollowing(!following)}>{following ? '跟随播放头' : '找回播放头'}</button>
+        <button className="timeline__range-toggle" type="button" onClick={(e) => {
+          const sheet=e.currentTarget.closest('section')?.querySelector('details.timeline__range-sheet');
+          if(sheet instanceof HTMLDetailsElement) sheet.open=!sheet.open;
+        }}>修剪</button>
       </header>
-      <div className="timeline__scroll">
+      <div className="timeline__scroll" ref={viewport} data-following={following} onScroll={(e) => {
+        const pos = e.currentTarget.scrollLeft;
+        if (Math.abs(pos - previousScroll.current) < 1) return;
+        previousScroll.current = pos;
+        if (expectedScroll.current !== null && Math.abs(pos - expectedScroll.current) < 2) {
+          expectedScroll.current = null; return;
+        }
+        setFollowing(false);
+      }}>
         <div className="timeline__lanes" style={{ '--timeline-scale': `${100 * zoom}%` } as CSSProperties} ref={lane}>
           <div className="timeline__row timeline__ruler" onPointerDown={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
@@ -289,7 +335,8 @@ export function TimelineEditor(p: TimelineProps) {
             const r = e.currentTarget.getBoundingClientRect();
             p.onSeek(clamp((e.clientX - r.left) / r.width, 0, 1) * total);
           }}>
-            <span className="timeline__name">屏幕</span>
+            <span className="timeline__name">画面</span>
+            <VideoStrip url={p.film} time={p.time} playing={p.playing} />
             {p.project.videoSplits.length > 0 && clips.map((clip, index) => <button type="button"
               key={clip.start} className="timeline__clip" data-selected={clip.start === clipId}
               style={itemStyle(clip.visible.start, clip.visible.end)} aria-label={`选择视频片段 ${index + 1}`}
@@ -313,12 +360,16 @@ export function TimelineEditor(p: TimelineProps) {
               }}>{edge === 'start' ? '❯' : '❮'}</button>)}
             {trimGhost !== undefined && <span className="timeline__trim-ghost" style={{ left: atPct(trimGhost) }} />}
             <SelectionSpan clock={p.clock} start={spanStart} end={spanEnd} total={total} />
-            {clickMarks.map((t, i) => <span key={i} className="timeline__click" style={{ left: atPct(t) }} />)}
             {p.time.cuts().map((m, i) => <button key={i} type="button" className="timeline__cut" style={{ left: atPct(m.outputTime) }}
               title={`恢复剪切 ${fmt(m.sourceStart)} 到 ${fmt(m.sourceEnd)}`} onClick={() => edit({ cutRanges: restoreCut(p.project.cutRanges, m) })}>◆</button>)}
           </div>
           <div className="timeline__row">
             <span className="timeline__name">镜头</span>
+            {p.lensCurve.length > 1 && <svg className="timeline__curve" viewBox="0 0 1000 24" preserveAspectRatio="none" role="img"
+              aria-label="从实际运镜采样的倍率曲线">
+              <polyline fill="none" vectorEffect="non-scaling-stroke" points={p.lensCurve.map((v,i) =>
+                `${i*1000/(p.lensCurve.length-1)},${22 - 20 * clamp((v-1)/4,0,1)}`).join(' ')} />
+            </svg>}
             {zooms.map((s) => {
               const span = clipped(s);
               if (!span) return null;
@@ -331,13 +382,29 @@ export function TimelineEditor(p: TimelineProps) {
               </div>;
             })}
           </div>
-          <div className="timeline__row">
+          <div className="timeline__row timeline__speed-lane">
             <span className="timeline__name">变速</span>
             {p.project.speedRanges.map((r) => {
               const span = clipped(r);
               return span && <button key={r.id} type="button" className="timeline__speed" style={itemStyle(span.start, span.end)}
                 onClick={() => { setSpeedId(r.id); setSelection([]); setClipId(undefined); }} data-selected={r.id === speedId}>{r.speed}×</button>;
             })}
+          </div>
+          <div className="timeline__row timeline__marks">
+            <span className="timeline__name">标记</span>
+            {groups.map((group) => { const anchor = group[0]!; return <button
+              type="button" className="timeline__mark" key={anchor.id} style={{ left: atPct(anchor.output) }}
+              data-edge={anchor.output > total * .82 ? 'right' : 'left'}
+              aria-expanded={group.length > 1 ? openedMarks === anchor.id : undefined}
+              aria-label={group.length > 1 ? `${group.length} 个邻近标记，${fmt(anchor.output)}` :
+                `${anchor.label}，定位到 ${fmt(anchor.output)}`}
+              onClick={() => { if (group.length === 1) p.onSeek(anchor.output); else setOpenedMarks(openedMarks === anchor.id ? undefined : anchor.id); }}>
+              <i aria-hidden="true" /><span>{group.length > 1 ? group.length : anchor.label}</span></button>; })}
+          </div>
+          <div className="timeline__row timeline__clicks">
+            <span className="timeline__name">点击</span>
+            {clickMarks.map((t,i) => <button type="button" key={i} className="timeline__click" style={{ left:atPct(t) }}
+              aria-label={`点击 ${i+1}，定位到 ${fmt(t)}`} onClick={() => p.onSeek(t)} />)}
           </div>
           {rows.map(({ name, data, active }) => <div key={name} className="timeline__row" aria-disabled={!active}>
             <span className="timeline__name">{name}</span>
@@ -351,7 +418,14 @@ export function TimelineEditor(p: TimelineProps) {
           <ClockMarker className="timeline__playhead" clock={p.clock} total={total} />
         </div>
       </div>
-      <div className="timeline__actions">
+      {openedGroup && <div className="timeline__mark-chooser" role="group" aria-label="邻近标记">
+        {openedGroup.map((mark) => <button type="button" key={mark.id}
+          onClick={() => { p.onSeek(mark.output); setOpenedMarks(undefined); }}>{mark.label} · {fmt(mark.output)}</button>)}
+        <button type="button" onClick={() => setOpenedMarks(undefined)}>关闭标记列表</button>
+      </div>}
+      <details className="timeline__range-sheet">
+        <summary title="区间选择、剪切、变速与修剪">区间与修剪</summary>
+      <div className="timeline__actions timeline__range-tools">
         <button type="button" onClick={() => setSpanStart(p.clock.get())}>区间起点 {spanStart !== undefined ? fmt(spanStart) : ''}</button>
         <button type="button" onClick={() => setSpanEnd(p.clock.get())}>区间终点 {spanEnd !== undefined ? fmt(spanEnd) : ''}</button>
         <RangeAction clock={p.clock} start={spanStart} end={spanEnd} total={total} onClick={cut}>剪掉区间</RangeAction>
@@ -367,6 +441,12 @@ export function TimelineEditor(p: TimelineProps) {
         <button type="button" onClick={() => edit({ cutRanges: setTrimStart(p.project.cutRanges, source(), p.project.duration) })}>修剪开头</button>
         <button type="button" onClick={() => edit({ cutRanges: setTrimEnd(p.project.cutRanges, source(), p.project.duration) })}>修剪结尾</button>
       </div>
+      </details>
+      {notice && <p role="status" className="timeline__notice">{notice}</p>}
+    </section>
+    {p.inspector && createPortal(<>
+      <div hidden={p.tool !== 'camera'} className="studio-parameters">
+        {!chosen && <p className="studio-parameters__hint">在镜头轨选一段，或添加缩放。点画面定焦，拖动可重构图。</p>}
       {currentClip && currentClip.start > 0 && <fieldset className="timeline__inspector">
         <legend>视频片段（源时间 {fmt(currentClip.start)} 至 {fmt(currentClip.end)}）</legend>
         <button type="button" onClick={() => {
@@ -394,21 +474,25 @@ export function TimelineEditor(p: TimelineProps) {
           <option value="linear">线性</option><option value="easeInOut">缓入缓出</option><option value="easeOut">缓出</option><option value="spring">平滑弹性</option>
         </select></label>
       </fieldset>}
-      <details className="timeline__inspector">
-        <summary>画面与音轨</summary>
+      </div>
+      <div className="studio-parameters" hidden={p.tool !== 'view' && p.tool !== 'audio' && p.tool !== 'camera'}>
+      <details className="timeline__inspector studio-context" data-context={p.tool} open>
+        <summary>{p.tool === 'audio' ? '声音混合' : p.tool === 'camera' ? '镜头设置' : '画面设置'}</summary>
+        {p.tool === 'audio' && !p.project.media.audioSystem && !p.project.media.audioMic &&
+          <p className="studio-parameters__hint">这个工程没有录入音轨。</p>}
         <div className="timeline__actions">
-          <label>画幅 <select aria-label="画幅" value={p.project.style.aspect} onChange={(e) => edit({ style: {
+          <label data-tool="view">画幅 <select aria-label="画幅" value={p.project.style.aspect} onChange={(e) => edit({ style: {
             ...p.project.style, aspect: e.currentTarget.value as ProjectModel['style']['aspect'],
           } })}>{(['16:9', '9:16', '1:1', '4:3', 'original'] as const).map((option) =>
             <option value={option} key={option}>{option === 'original' ? '原始' : option}</option>,
           )}</select></label>
-          <label>缩放对象 <select value={p.project.style.zoomMode} onChange={(e) => edit({ style: {
+          <label data-tool="view">缩放对象 <select value={p.project.style.zoomMode} onChange={(e) => edit({ style: {
             ...p.project.style, zoomMode: e.currentTarget.value === 'whole' ? 'whole' : 'content',
           } })}><option value="whole">整个画面</option><option value="content">仅录屏内容</option></select></label>
-          <label>跟随速度 <select value={p.project.style.cameraFollow.speed} onChange={(e) => edit({ style: {
+          <label data-tool="camera">跟随速度 <select value={p.project.style.cameraFollow.speed} onChange={(e) => edit({ style: {
             ...p.project.style, cameraFollow: { ...p.project.style.cameraFollow, speed: e.currentTarget.value as ProjectModel['style']['cameraFollow']['speed'] },
           } })}><option value="slow">慢</option><option value="medium">中</option><option value="fast">快</option><option value="custom">自定义</option></select></label>
-          <label><input type="checkbox" checked={p.project.style.autoZoom.enabled} onChange={(e) => edit({ style: {
+          <label data-tool="camera"><input type="checkbox" checked={p.project.style.autoZoom.enabled} onChange={(e) => edit({ style: {
             ...p.project.style, autoZoom: { ...p.project.style.autoZoom, enabled: e.currentTarget.checked },
           } })} />自动缩放</label>
           {(['system', 'mic'] as const).map((track) => {
@@ -417,7 +501,7 @@ export function TimelineEditor(p: TimelineProps) {
             const volume = system ? 'systemVolume' : 'micVolume';
             const mute = system ? 'systemMuted' : 'micMuted';
             const name = system ? '系统声音' : '麦克风';
-            return <span className="timeline__actions" key={track}>
+            return <span data-tool="audio" className="timeline__actions" key={track}>
               <label>{name}音量 (%) <input type="number" min={0} max={200} step={5} defaultValue={zoomPct(p.project.audio[volume])}
                 key={`${volume}/${p.project.audio[volume]}`} onBlur={(e) => {
                   if (Number.isFinite(e.currentTarget.valueAsNumber)) edit({ audio: { ...p.project.audio, [volume]: clamp(e.currentTarget.valueAsNumber / 100, 0, 2) } });
@@ -427,7 +511,11 @@ export function TimelineEditor(p: TimelineProps) {
           })}
         </div>
       </details>
+      </div>
+      <div className="studio-parameters" data-tool={p.tool} hidden={p.tool === 'overlay' || p.tool === 'audio'}>
       <StyleControls style={p.project.style} chooseBackground={p.onBackground} change={(style) => edit({ style })} />
+      </div>
+      <div className="studio-parameters" hidden={p.tool !== 'view'}>
       <details className="timeline__inspector"><summary>屏幕裁剪</summary><div className="timeline__actions">
         {(['top','bottom','left','right'] as const).map((side) => <label key={side}>
           {{top:'上边',bottom:'下边',left:'左边',right:'右边'}[side]} (%)
@@ -438,9 +526,9 @@ export function TimelineEditor(p: TimelineProps) {
           }} />
         </label>)}
       </div></details>
-      {notice && <p role="status" className="timeline__notice">{notice}</p>}
-    </section>
-  );
+      </div>
+    </>, p.inspector)}
+  </>;
 }
 
 interface SelectionProps {
