@@ -1,0 +1,231 @@
+{
+  "chromium": "141.0.7390.0",
+  "flow": {
+    "clip_ms": 4578,
+    "marks": [
+      {
+        "id": 1,
+        "ms": 1256
+      },
+      {
+        "id": 2,
+        "ms": 3475
+      }
+    ],
+    "pause_interval_ms": 875,
+    "pause_clock_delta_ms": 0,
+    "slider": [
+      1.12,
+      2.07,
+      1.23
+    ],
+    "preview_build_delta_during_drag": 0,
+    "png_sha256": "adc99d86c702871f463dd2204cdcfdf51968b9acfd073f9b0bf9e8dda921abd0",
+    "webm": "vp8,1280,720,101",
+    "batch_count": 35
+  },
+  "matrix": [
+    {
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "web",
+      "dock": [
+        313,
+        368,
+        814,
+        92
+      ],
+      "menu_open": [
+        313,
+        368,
+        814,
+        92
+      ],
+      "edge_sides": [
+        "below",
+        "above"
+      ],
+      "canvas": [
+        74,
+        80.19,
+        1089,
+        612.56
+      ]
+    },
+    {
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "ide",
+      "dock": [
+        313,
+        368,
+        814,
+        92
+      ],
+      "menu_open": [
+        313,
+        368,
+        814,
+        92
+      ],
+      "edge_sides": [
+        "below",
+        "above"
+      ],
+      "canvas": [
+        74,
+        80.19,
+        1089,
+        612.56
+      ]
+    },
+    {
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "desktop",
+      "dock": [
+        313,
+        368,
+        814,
+        92
+      ],
+      "menu_open": [
+        313,
+        368,
+        814,
+        92
+      ],
+      "edge_sides": [
+        "below",
+        "above"
+      ],
+      "canvas": [
+        74,
+        80.19,
+        1089,
+        612.56
+      ]
+    },
+    {
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "review-nav-visible",
+      "canvas": [
+        102.94,
+        115,
+        1031.11,
+        579.95
+      ]
+    },
+    {
+      "viewport": [
+        960,
+        600
+      ],
+      "theme": "web",
+      "dock": [
+        73,
+        230,
+        814,
+        92
+      ],
+      "menu_open": [
+        73,
+        230,
+        814,
+        92
+      ],
+      "edge_sides": [
+        "below",
+        "above"
+      ],
+      "canvas": [
+        80.78,
+        70,
+        620.44,
+        349
+      ]
+    },
+    {
+      "viewport": [
+        960,
+        600
+      ],
+      "theme": "ide",
+      "dock": [
+        73,
+        230,
+        814,
+        92
+      ],
+      "menu_open": [
+        73,
+        230,
+        814,
+        92
+      ],
+      "edge_sides": [
+        "below",
+        "above"
+      ],
+      "canvas": [
+        80.78,
+        70,
+        620.44,
+        349
+      ]
+    },
+    {
+      "viewport": [
+        960,
+        600
+      ],
+      "theme": "desktop",
+      "dock": [
+        73,
+        230,
+        814,
+        92
+      ],
+      "menu_open": [
+        73,
+        230,
+        814,
+        92
+      ],
+      "edge_sides": [
+        "below",
+        "above"
+      ],
+      "canvas": [
+        80.78,
+        70,
+        620.44,
+        349
+      ]
+    },
+    {
+      "viewport": [
+        960,
+        600
+      ],
+      "theme": "review-nav-visible",
+      "canvas": [
+        113.67,
+        107,
+        554.66,
+        312
+      ]
+    }
+  ],
+  "style_memory": "本浏览器",
+  "long_marker_ms": 9200
+}

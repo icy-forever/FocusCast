@@ -1,54 +1,45 @@
-# FocusCast · A / 落点
 
-**按下圆键开始录制，点时间轴上的圆点回到那一刻，拖一下就能改指针。** 这版把录制台做得像相机，剪辑时让窗口退到画面后面。产品名仍是 FocusCast。
+# Dotcue · 落点 / 第二轮
 
-[单文件样机](index.html) · [设计规范与 token 对照](DESIGN.md) · [Windows ICO](icons/focuscast.ico) · [复测脚本](verify.py) · [设计议题 #17](https://github.com/icy-forever/FocusCast/issues/17)
+**像按快门一样开始录制，沿时间轴找回刚才那一刻，再把出片交给镜头。** 这次只保留 A 的暖黑器材、纸白文字和朱橙落点，把常用动作做短，把被占用的画面还回来。
 
-![剪辑工作台：中央画面、右侧焦点调整、下方带倍率曲线和落点的时间轴](review/studio.webp)
+[下载独立 HTML](index.html) · [设计规范](DESIGN.md) · [操作与验证清单](VALIDATION.md) · [任务栏图标（ICO）](icons/dotcue.ico) · [原设计 PR #20](https://github.com/icy-forever/FocusCast/pull/20)
 
-## 不编译，直接试
+![Dotcue：1089 × 613 预览，右侧镜头面板和底部五条轨道](review/studio.webp)
 
-在 GitHub 打开 [index.html](index.html)，点 **Download raw file**，保存为 `index.html`，用桌面 Edge 或 Chrome 打开。只需要这一个文件，可离线运行。**顶部是评审导航**，数字 1–8 直达对应场景，H 隐藏或恢复导航，? 打开说明。
+**不安装就能试。** 在 [index.html](index.html) 的 GitHub 文件页点 **Download raw file**，将文件保存为 `index.html`，用桌面 Edge 或 Chrome 打开。HTML 单文件离线可用，不需要安装 FocusCast，不连接麦克风、摄像头、真实窗口或键盘记录。顶部是评审导航，数字 1–8 直达对应场景，H 隐藏或显示。
 
-1. **录一段。** 默认从控制台开始。点「窗口」看候选画面，确认后打开「麦克风」切换设备。点录制、M 标记、暂停、继续、停止，就到剪辑台。所有窗口和设备均为合成示意，不录桌面、不取音频、不申请权限。
-2. **找一处。** 点「从头回放」，或者点时间轴下方「点选选项」。切换「原片 / 效果」，看设置按钮和展开选项能否留在同一幅画面内。拖右侧倍率、水平构图；在上方工具条试「分割」。分割只加参考线，不剪掉源片。
-3. **试手感。** 点「指针」并播放，把大小从 42 px 拖大。按住 Shift 微调，途中按 Esc 放弃；松手后 Ctrl+Z 撤销整次操作，Ctrl+Shift+Z 重做。双击滑轨或点数值精输，右键复位。移入右上试用区按下，核对热点和点击反馈。
-4. **拿到文件。** 换成 63 px 朱橙圆环，点「保存参数」，重置后点「打开」选回刚才的 JSON，再导出当前帧 PNG 或整段无声 WebM。短片约 8 秒，导出时保持窗口在前台。浏览器下载的是样例，不是正式工程格式。
+## 这样试，比翻完八张图快
 
-### 同一条轨迹
+1. **录制台上选「窗口」。** 确认一幅合成画面；拖动左边的点阵把手，再开「麦克风」。浮条保持原位，你能读到四路设备各自的「已开 / 已关」。把窗拖到上沿，再打开菜单看它向下弹。
+2. **录制、打标、暂停、继续再打标。** 两次打标之间可暂停一会，暂停不计时间。停止进剪辑，点最下方的旗子回跳；密集标记可以在时间轴工具栏点「标记」逐个选。圆点是合成点击、旗子是手动标记、按 S 的白线是切点。
+3. **停在一次操作，改画面再换指针。** 预设只临时展开；在镜头面板点击画面可定焦，拖动改构图。切到「指针」后点时间轴不会跳回别的面板。试原创「落针」和「取景环」，在热点区点按，再边播边拖大小，按 Ctrl+Z 回滚整次动作。
+4. **保存、换一个样式、再打开。** 顶栏保存下载样机 JSON；打开这份文件，片长、位置、标记、切点和样式都回来。按「导出」可真实下载 PNG 或无声 WebM。短片编码时保持窗口在前台。
 
-![合成演示，打开设置、点选选项、输入文字、返回编辑器](review/motion.webp)
+![实际操作截图串联：选设备、暂停、人工标记与构图、指针试用、保存和导出](review/workflow.webp)
 
-这个动图直接取自样机的绘制函数，以 8 fps 采样供快速浏览，不是导出帧率。1.10 s 打开设置，2.75 s 点选，4.05 s 输入，6.45 s 返回；输入段不追字，返回后拉回全景。可以切到深色 IDE 看同一条轨迹是否依然清楚。
+这组动图由浏览器实操拍成；[同一条四步镜头动图](review/motion.webp) 则由渲染器按 8 fps 取样：设置 → 选项 → 输入 → 返回。录制停得早时不会新增不存在的点击；想看完整合成片，点录制台状态行的文件夹图标。
 
-## 八个场景
+## 看图
 
-| 品牌和任务栏 | 录制控制台 |
+| 设计 | 录制 |
 |---|---|
-| ![按浏览器 CSS 像素展示 16、24、32 px 和单色标志](review/brand.webp) | ![来源选择、隐私通道、帧率与录制键](review/recorder.webp) |
-| **窗口选择器** | **展开的设备菜单** |
-| ![四种合成内容，不读取真实窗口列表](review/picker.webp) | ![模拟麦克风和电平，合成设备](review/devices.webp) |
-| **录制中浮窗** | **剪辑工作台** |
-| ![录制、暂停、打标、重录、停止](review/recording.webp) | ![镜头风格、取景和时间轴](review/studio.webp) |
-| **指针工作室** | **导出界面** |
-| ![指针实时样板和同框的项目设置、展开选项](review/pointer.webp) | ![导出格式、分辨率、帧率、码率和范围](review/export.webp) |
+| [Dotcue 字标、深浅底与 16/24/32 px](review/brand.webp) | [92 px 录制台](review/recorder.webp) · [聚焦与按下](review/pressed.webp) |
+| [窗口选择器](review/picker.webp) | [打开麦克风](review/devices.webp) · [录制浮窗](review/recording.webp) |
+| [剪辑工作台](review/studio.webp) | [指针工作室](review/pointer.webp) · [导出](review/export.webp) |
 
-[彩色标志](icons/focuscast.svg) · [单色标志](icons/focuscast-mono.svg) · [ICO：16 / 24 / 32 / 48 / 64 / 128 / 256 px](icons/focuscast.ico)。图形、图标、窗口内容和轨迹均在本样机内绘制。Windows 栏为尺寸示意，不是真机截图。
+![上 1440×900，下 960×600；从左到右浅色网页、深色 IDE、普通桌面](review/matrix.webp)
 
-### 960 px：先收起风格候选，保留播放和时间轴
+| 桌面视窗 | 浅色网页 | 深色 IDE | 普通桌面 |
+|---|---|---|---|
+| 1440 × 900 | [网页](review/web-1440.webp) | [IDE](review/ide-1440.webp) | [桌面](review/desktop-1440.webp) |
+| 960 × 600 | [网页](review/web-960.webp) | [IDE](review/ide-960.webp) | [桌面](review/desktop-960.webp) |
 
-![960 × 680，深色 IDE 和指针测试区](review/narrow.webp)
+[全彩图形](icons/dotcue.svg) · [小尺寸修形](icons/dotcue-small.svg) · [深色单色](icons/dotcue-mono.svg) · [反白单色](icons/dotcue-mono-light.svg) · [独立字标](icons/dotcue-wordmark.svg)。这些都是本样机绘制的素材；任务栏为尺寸示意，未安装到 Windows。第一轮的设计可在[旧提交](https://github.com/icy-forever/FocusCast/tree/0f69f07133a42affafa30f4840cd0b94e25ab827/docs/design-concepts/a-aperture)查看。
 
-### 按键：Tab 聚焦，再按住空格
+## 真的做了什么
 
-![键盘聚焦的黄框和按压收缩的圆心](review/pressed.webp)
+- **可操作**：录制控制台和菜单锚定、主动计时与人工标记、播放和定位、焦点与构图、试用热点、样式与参数、手势撤销、样式记忆、保存重开、PNG/WebM 下载。
+- **仍在模拟**：窗口、设备、波形和 8 秒动作，区域仅是入口，切点不实际裁剪媒体。没有对真实 Windows 采集、任务栏、多屏、长工程或正式 MP4/GIF 作验证结论。
+- 只在本目录迭代，不修改正式名称、包名、工程格式、数据目录、IPC、主题或 Kiro 状态。“安装图标”链接是原件，**不是安装程序**。
 
-## 验证记录
-
-- **独立样机**：Linux Chromium 141，1440 × 900 和 960 × 680；另测窄窗 DPR 1.5、减少动效条件下的设备菜单边界。打开、切换来源、模拟录制、分割参考点、撤销、重做和参数重开可操作。测试未观察到 HTTP(S) 请求或脚本错误。
-- **手感**：播放时横拖 83 CSS px，42 → 65 px，途中历史为 0，松开后为 1；Shift 同位移只到 45 px。Esc 放弃和 Ctrl+Z 均能恢复原位置的预览；相同时刻，63 px 朱橙圆环的预览、保存重开与 PNG 下载文件的 SHA-256 一致。
-- **实际下载**：取消短片后重新导出，ffprobe 解出 VP8、1280 × 720。两次测试分别为 187 和 176 帧，目标 24 fps；这是实时浏览器编码，不保证每帧到达。GIF、MP4、实录音轨以及逐帧无丢失不在这份样机范围内。
-- **主工程回归**：基于 [b4f6d86](https://github.com/icy-forever/FocusCast/commit/b4f6d867d84c90c1ce825077fcdcbf94edcd1e1a) 加本目录的独立副本，Node 24 / npm 11。`npm ci` 受缓存缺失和版本解析阻碍，改用同项目、相同锁文件的已有依赖副本；`npm run build` 含四组类型检查通过，`npm test -- --maxWorkers=2` 为 762 通过、13 条件跳过。未验证全新依赖安装。
-- **边界**：没有接入正式应用。区域选择、工程库和波形是示意，标注、音频、效果未接入；时轴标记仅用于当前会话。未启用真实输入或音视频探针。Windows 多屏/负坐标、真实 DPI 与任务栏、录制排除、长工程性能、旧工程兼容和 Electron 实机回归仍待验证。
-
-复测可选：已有 Python 3.10+、Playwright 和 Chromium 时，在本目录运行 `python verify.py`。也可用 `--chromium` 指定浏览器。安装了 ffprobe 时另验 WebM 解码。脚本只访问本地合成样机，下载物存放在临时目录；不会改动正式应用或调用真实录制。
