@@ -18,7 +18,7 @@ Refs #25 · #17 · #27。基于 #28 保存修复（`c6a8e4485e83beec48fd2f262847
 
 ## 共用画面，分开草稿
 
-`CursorStudio` 调用 #22 的 `EditableNumber`。组件只发出指针的浅层 patch，不自行改历史或写工程。每个 WebGL 上下文最多缓存 8 个图形遮罩；填充、描边、阴影、热点、倾斜、倍率和按压均作为绘制数据更新，不为调色重新栅格化。变化后预览和离屏导出仍走同一个 `buildProjectScene → buildPointerEffects → createPointerPass`。
+`CursorStudio` 调用 #22 的 `EditableNumber`。组件只发出指针的浅层 patch，不自行改历史或写工程。每个 WebGL 上下文最多缓存 8 个图形遮罩；填充、描边、阴影、热点、倾斜、倍率和按压均作为绘制数据更新，不为调色重新栅格化。试用首次可见时才创建其小面积合成器；收起或滚出可视区时停止绘制。变化后预览和离屏导出仍走同一个 `buildProjectScene → buildPointerEffects → createPointerPass`。
 
 依赖的工作台 PR 通过 `onPreview` + `NumberEditorHandle.cancel()` 接草稿与取消；传完整当前 `PointerStyle` 给每帧，并用 `nextSceneSnapshot(previous, current, true)`。旧的仅大小调用默认仍走兼容路径。独立 PR 试用区实时绘制；旧工作台主画面仍在确认后更新非大小参数。独立工作中不冒充整合分支的实时主画面和资源复用实测。保存、导出只读取确认快照，独立试用层不成为工程或渲染输入。
 
@@ -49,3 +49,5 @@ Electron 45.6.1、SwiftShader 软件 WebGL、FFmpeg 7.1.6，未访问设备。�
 [云端 1.0 汇总](cursor-studio/cloud-100.json) · [强制 1.5 汇总](cursor-studio/cloud-150.json) · [浅色试用](cursor-studio/paper.webp) · [深色 IDE 试用](cursor-studio/graphite.webp) · [手动拖动和热点辅助线](cursor-studio/hotspot.webp)
 
 **Windows 待验**：按 #27 用真实 100% / 150% 系统 DPI、实际硬件 GPU 和可公开的脱敏材料确认控制器手感、连续播放、导出、音画同步以及窗口边缘定位。不能从云端 DOM 与 WebGL 的耗时推导输入到屏幕的延迟或 200 ms 系统验收结果。
+
+[整合工作台复测与一次重开散列未决观察](cursor-studio/INTEGRATION.md)（#24 接线后独立记录）。

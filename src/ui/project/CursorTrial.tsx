@@ -12,6 +12,7 @@ export function CursorTrial({ style }: { readonly style: Style }) {
   const phase = useRef<HTMLOutputElement>(null);
   const guide = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
+  const [opened, setOpened] = useState(false);
   const [hotspot, setHotspot] = useState(false);
   const requestPaint = useRef<() => void>(() => {});
   const [loop, setLoop] = useState(false);
@@ -25,14 +26,20 @@ export function CursorTrial({ style }: { readonly style: Style }) {
   useEffect(() => {
     const target = canvas.current;
     if (!target) return;
-    const observer = new IntersectionObserver((entries) => setVisible(entries.some((entry) => entry.isIntersecting)));
+    const observer = new IntersectionObserver((entries) => {
+      const shown = entries.some((entry) => entry.isIntersecting);
+      setVisible(shown);
+      // The inspector can be mounted but hidden while Studio opens the video. Never allocate
+      // a second WebGL context merely because the user opened a project.
+      if (shown) setOpened(true);
+    });
     observer.observe(target);
     return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
     const target = canvas.current;
-    if (!target) return;
+    if (!target || !opened) return;
     const text = phase.current;
     const marker = guide.current;
     let compositor: ReturnType<typeof createCompositor> | undefined;
@@ -83,7 +90,7 @@ export function CursorTrial({ style }: { readonly style: Style }) {
     } catch {
       compositor?.dispose(); setError(true);
     }
-  }, []);
+  }, [opened]);
   useEffect(() => { requestPaint.current(); }, [style, tone, loop, visible, hotspot]);
 
   function event(type: PadEvent['type'], x: number, y: number, wheel = 0) {

@@ -72,9 +72,23 @@ it.runIf(enabled)('#25 Cursor Studio in actual Electron: trial, history, legacy 
       await writeFile(join(temp, 'frames.json'), JSON.stringify({ light: slate(false), dark: slate(true) }));
       await run(electron, [...args, 'scripts/workbench-frames.cjs'], { env, timeout: 20_000, windowsHide: true });
       const media = (a: string[]) => run(ffmpeg, ['-v','error','-nostdin','-y',...a], { timeout: 25_000 });
+      const originalGop = process.env['FOCUSCAST_CURSOR_STUDIO_GOP_FIXTURE'] === '1';
+      const decodedFrameVariants = [];
       for (const tone of ['light', 'dark']) {
+        // Isolate cursor/timing parity from compression changes between a static slate's I/P
+        // frames. Other renderer smoke tests exercise changing decoded video; this one
+        // deliberately establishes bit-identical decoded frames within each tone.
+        const mp4 = join(temp,tone+'.mp4');
         await media(['-loop','1','-framerate','30','-i',join(temp,tone+'.png'),'-t','0.7','-threads','2',
-          '-c:v','libx264','-pix_fmt','yuv420p','-g','21','-keyint_min','21','-movflags','faststart',join(temp,tone+'.mp4')]);
+          '-c:v','libx264','-pix_fmt','yuv420p',
+          ...(originalGop ? ['-g','21','-keyint_min','21'] : ['-g','1','-qp','16']),
+          '-movflags','faststart',mp4]);
+        const { stdout } = await run(ffmpeg, ['-v','error','-i',mp4,'-f','framemd5','-']);
+        const hashes = stdout.split('\n').filter((line) => line && !line.startsWith('#')).map((line) => line.split(',').at(-1)?.trim());
+        expect(hashes.length).toBeGreaterThanOrEqual(20);
+        const variants = new Set(hashes).size;
+        decodedFrameVariants.push({ tone, count: variants });
+        if (!originalGop) expect(variants).toBe(1);
       }
       await writeFile(join(temp, 'clip.txt'), "file 'light.mp4'\nfile 'dark.mp4'\n");
       await media(['-f','concat','-safe','1','-i',join(temp,'clip.txt'),'-c','copy','-movflags','faststart',join(first,'media','screen.mp4')]);
@@ -172,7 +186,7 @@ it.runIf(enabled)('#25 Cursor Studio in actual Electron: trial, history, legacy 
         await mkdir(output, { recursive: true });
         for (const name of ['cursor-paper.png', 'cursor-graphite.png', 'cursor-live.png'])
           await copyFile(join(temp, name), join(output, name));
-        await writeFile(join(output, 'cursor-studio.json'), JSON.stringify({ ...report, encoded }, null, 2)+'\n');
+        await writeFile(join(output, 'cursor-studio.json'), JSON.stringify({ ...report, originalGop, decodedFrameVariants, encoded }, null, 2)+'\n');
       }
     } finally { await rm(temp, { recursive: true, force: true, maxRetries: 2 }); }
   });

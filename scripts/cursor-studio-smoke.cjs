@@ -100,7 +100,8 @@ function installReadback() {
     const record = program.get(current.get(this));
     const type = kind(this.canvas);
     if (type !== 'other' && record?.u_kind?.[0] === 3) {
-      ptr.push({ ...record, type, at: performance.now() });
+      ptr.push({ ...record, type, at: performance.now(),
+        mediaTime: type==='stage' ? document.querySelector('.project-preview__decoder')?.currentTime : undefined });
       if (ptr.length > 2000) ptr.shift();
     }
     return val;
@@ -214,8 +215,11 @@ app.on('browser-window-created', (_evt, win) => {
       await matches(`Boolean(${get(pad)}.dataset.trialFrame)`);
     }
     async function open() {
+      const before = await ledger();
       await click('打开工程');
       await matches(`${get(main)}?.dataset.sourceTime!==undefined`);
+      if (!await e(`Boolean(${get(pad)}?.getClientRects().length)`))
+        assert.equal((await ledger()).trialContext, before.trialContext, 'hidden Cursor Studio must not allocate a second context');
       await openStudio();
     }
     async function reopen(p = active) {
@@ -298,6 +302,7 @@ app.on('browser-window-created', (_evt, win) => {
         await click('播放');
         await matches(`!${get(playback)}.paused`);
       }
+      const gestureStart = await e('performance.now()');
       await mouse('mousePressed', x, y, 1);
       const samples = [];
       for (const u of [.025,.049,.076,.108,.141,.168,.203,.239,.267,.295,.329,.361]) {
@@ -313,8 +318,14 @@ app.on('browser-window-created', (_evt, win) => {
       const draft = Number(await e(`${get(field('size') + ' input[type=range]')}.value`));
       assert.ok(draft < sizeStart);
       assert.notEqual((await lastPointer('trial')).u_cursorSize[0], trialStart.u_cursorSize[0]);
+      const stagePlayback = liveMain ? await e(`(()=>{
+        const ptr=studio25.ptr.filter(f=>f.type==='stage'&&f.at>=${gestureStart});
+        const v=${get(playback)};
+        return { pointerDrawCalls:ptr.length, distinctMediaClockSamples:new Set(ptr.map(f=>f.mediaTime)).size,
+          actualMediaClockStart:ptr[0]?.mediaTime, actualMediaClockEnd:ptr.at(-1)?.mediaTime, pausedAtRelease:v.paused };
+      })()`) : undefined;
       const mainMoves = (await lastPointer('stage')).at > stageStart.at;
-      if (liveMain) assert.ok(mainMoves, 'the production video kept drawing during the gesture');
+      if (liveMain) assert.ok(mainMoves, 'the production video kept drawing while entering the gesture');
       await mouse('mouseReleased',x-.361*w,y);
       await assertUpdates(update0,1);
       const confirmAssets = await ledger();
@@ -486,7 +497,7 @@ app.on('browser-window-created', (_evt, win) => {
           gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)};
       })()`);
       const report = { ...meta, electron:process.versions.electron,
-        liveMain, stageDraftColor, phases, mouseGesture: { start: sizeStart, draft, updates: 1, undo: true, redo: true, cancelled: true,
+        liveMain, stageDraftColor, stagePlayback, phases, mouseGesture: { start: sizeStart, draft, updates: 1, undo: true, redo: true, cancelled: true,
           trialInputToDrawArraysReturnMs: quantiles(samples), assets0, confirmAssets },
         rasterHotspotChecks:measured, clippedPointerCases:cfg.hidden.length, equalPixelsAfterReopen:true,
         exportFrameHashes:instant, crossProjectPreset:true, presetJsonRoundtrip:true, trialExcluded:true, outbound, rendererErrors:errors };
