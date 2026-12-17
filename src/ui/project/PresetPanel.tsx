@@ -3,7 +3,7 @@ import type { ProjectModel } from '../../domain/model';
 import { applyPreset } from '../../domain/presets';
 import type { PresetList, PresetResult } from '../../shared/presets';
 
-export function PresetPanel({ project, onEdit }: { readonly project: ProjectModel; readonly onEdit: (p: ProjectModel) => void }) {
+export function PresetPanel({ project, onEdit, expanded }: { readonly project: ProjectModel; readonly expanded?: boolean; readonly onEdit: (p: ProjectModel) => void }) {
   const [list, setList] = useState<PresetList>({ presets: [], defaultId: null });
   const [selected, setSelected] = useState('');
   const [name, setName] = useState('');
@@ -18,7 +18,7 @@ export function PresetPanel({ project, onEdit }: { readonly project: ProjectMode
     }, () => setNotice('操作未完成，请稍后重试。')).finally(() => setBusy(false));
   }
   useEffect(() => { run(() => window.api.invoke('preset:list')); }, []);
-  return <details className="overlay-editor preset-panel">
+  return <details className="overlay-editor preset-panel" open={expanded}>
     <summary>样式预设</summary>
     <div className="overlay-editor__row">
       <label>选择预设 <select aria-label="选择预设" value={item?.id ?? ''} onChange={(e) => setSelected(e.currentTarget.value)}>

@@ -4,7 +4,7 @@ import type { ExportOptions, ExportStatus } from '../../shared/export';
 type MP4 = Extract<ExportOptions, { format: 'mp4' }>;
 type GIF = Extract<ExportOptions, { format: 'gif' }>;
 
-export function ExportPanel({ duration, runExport }: { readonly duration: number; readonly runExport: (choice: ExportOptions) => Promise<ExportStatus | null> }) {
+export function ExportPanel({ duration, runExport, expanded }: { readonly expanded?: boolean; readonly duration: number; readonly runExport: (choice: ExportOptions) => Promise<ExportStatus | null> }) {
   const [format, setFormat] = useState<'mp4' | 'gif'>('mp4');
   const [resolution, setResolution] = useState<MP4['shortEdge']>(1080);
   const [fps, setFps] = useState<MP4['fps']>(30);
@@ -44,7 +44,7 @@ export function ExportPanel({ duration, runExport }: { readonly duration: number
     } finally { setChoosing(false); }
   }
 
-  return <details className="export-panel">
+  return <details className="export-panel" open={expanded}>
     <summary>导出成片</summary>
     <div className="timeline__actions export-panel__choices">
       <label>格式 <select aria-label="导出格式" value={format} onChange={(e) => setFormat(e.currentTarget.value === 'gif' ? 'gif' : 'mp4')}>

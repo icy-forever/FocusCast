@@ -38,6 +38,10 @@ async function fixture(dir: string, duration: number): Promise<void> {
   const project = createDefaultProject({ duration, sourceFrame: { width: 1920, height: 1080 },
     inputLogRef: 'events.jsonl', media: { screen: 'media/screen.mp4', audioSystem: 'media/audio.wav' } });
   project.style.aspect = '16:9';
+  // Pin the cross-version measurement fixture; new project defaults may evolve.
+  project.style.background = { type:'gradient', angle:140, blur:0, stops:[
+    { color:'#1B1340',pos:0 },{ color:'#5B3FD6',pos:.5 },{ color:'#E77FB8',pos:1 },
+  ] };
   project.style.cursor.size = 3.437;
   project.style.cursor.idleHide.enabled = false;
   project.style.cursor.motionBlur = false;

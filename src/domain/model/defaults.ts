@@ -117,7 +117,7 @@ export interface NewProjectParams {
   /** Total Source_Time length in seconds. */
   duration: number;
   inputLogRef: string;
-  /** Starting Style, e.g. the default Preset's (Requirement 24.7). Defaults to DEFAULT_STYLE. */
+  /** Optional saved preset. New projects without a preset use a neutral matte. */
   style?: DeepReadonly<Style>;
 }
 
@@ -126,6 +126,9 @@ export interface NewProjectParams {
  * `parseProject` when the parameters are valid, and shares no objects with them.
  */
 export function createDefaultProject(params: NewProjectParams): ProjectModel {
+  const style = params.style === undefined
+    ? { ...createDefaultStyle(), background: { type: 'solid' as const, color: '#262421' } }
+    : (deepClone(params.style) as Style);
   return {
     formatVersion: CURRENT_FORMAT_VERSION,
     media: deepClone(params.media) as ProjectMedia,
@@ -141,6 +144,6 @@ export function createDefaultProject(params: NewProjectParams): ProjectModel {
     layoutSegments: [],
     keystrokeHideRanges: [],
     audio: { ...DEFAULT_AUDIO },
-    style: params.style === undefined ? createDefaultStyle() : (deepClone(params.style) as Style),
+    style,
   };
 }
