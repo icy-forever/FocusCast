@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dotcue · 双项创作实测</title>
+<style>
+:root{color-scheme:dark;--bg:#161514;--panel:#1e1c1a;--line:#494039;--fg:#f6efdb;--accent:#ff7658;--dim:#c4b9a8}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif} main{max-width:1500px;margin:auto;padding:26px 30px}
+header{border-bottom:1px solid var(--line);padding-bottom:14px} h1{font-size:30px;margin:2px 0} h2{font-size:18px;margin:18px 0 9px}
+.brand,.caps{font:650 12px system-ui;color:var(--accent);letter-spacing:.16em;text-transform:uppercase}
+p,li{color:var(--dim);line-height:1.7} p{margin:5px 0} button,select{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:6px 12px;font:inherit;min-height:34px;cursor:pointer} button:hover{border-color:var(--accent)} :focus-visible{outline:2px solid #ffe097;outline-offset:2px}
+button[aria-pressed=true]{background:#51251d;border-color:var(--accent)} .controls,.marks{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+input[type=range]{accent-color:var(--accent);min-width:160px;flex:1} output{font-variant-numeric:tabular-nums;color:var(--accent)}
+.triple{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px} figure{margin:0;border:1px solid var(--line);background:var(--panel)}
+.canvas-wrap{position:relative}.canvas-wrap button{position:absolute;transform:translate(-50%,-50%);min-height:26px;min-width:26px;padding:2px 6px;background:#3a1f19;color:#ffd9c7;border:2px solid var(--accent);border-radius:100%}
+canvas{width:100%;display:block;aspect-ratio:16/9;background:#222} figcaption{display:flex;justify-content:space-between;gap:4px;padding:9px 10px;color:var(--dim)}
+.audit{display:grid;grid-template-columns:1fr 1.25fr;gap:16px} .well{border-top:1px solid var(--line);padding-top:10px}
+#map-panel{min-height:90px} #jump{min-height:24px} #result{font-weight:700;color:var(--accent)} small{color:var(--dim)}
+@media(max-width:780px){main{padding:14px} .audit{grid-template-columns:1fr}.triple{gap:4px} figcaption{display:block;font-size:11px;padding:5px} h1{font-size:23px}}
+</style>
+<main>
+<header><div class="brand">DOTCUE / CREATION LAB 026</div><h1>同一个操作，三种镜头</h1>
+<p>14 秒合成桌面，同步对照原片、当前 CameraEngine、离线候选。画面与目标为本实验生成，不是 Windows 实录。</p></header>
+<h2>01　运镜试验</h2>
+<div class="controls"><button id="play">播放</button><label for="seek">源时码</label><input id="seek" type="range" min="0" max="13.983" step=".001" value="8.98">
+<output id="clock"></output><button id="toggle-candidate" aria-pressed="true">候选已启用</button></div>
+<div class="triple">
+<figure><div class="canvas-wrap"><canvas id="original" width="640" height="360"></canvas><button id="map-point" hidden aria-label="打开对应画面落点" title="打开对应画面落点">•</button></div><figcaption><b>原片</b><span id="o"></span></figcaption></figure>
+<figure><canvas id="current" width="640" height="360"></canvas><figcaption><b>当前</b><span id="u"></span></figcaption></figure>
+<figure><canvas id="candidate" width="640" height="360"></canvas><figcaption><b>候选</b><span id="c"></span></figcaption></figure>
+</div>
+<p>合成内容从打开设置、重复点击、输入和滚动，到长拖动与回编辑器。拖动样例中，按钮的 A 端和 B 端是同一目标的一组证据点。</p>
+<h2>02　操作地图与时间轴</h2>
+<div class="controls"><label for="task">定位任务</label><select id="task"></select>
+<button id="map-toggle" aria-pressed="false">显示操作地图</button><button id="undo-jump" disabled>撤销定位</button></div>
+<p id="jump" role="status"></p>
+<div class="audit">
+<section class="well">
+<div class="caps">按位置找</div><div id="map-panel" aria-live="polite"></div>
+</section>
+<section class="well"><div class="caps">按时间找</div>
+<p>这里显示剪切、变速后的时间轴刻度。时间轴没有同位置分组，需要点刻度看画面判断。</p><div id="timeline" class="marks"></div></section>
+</div>
+<p><small>操作地图只有确认内容连续才显示落点；剪切移除的落点隐藏。可关实验，也可撤销本页定位，两者都不修改项目或输入日志。</small></p>
+</main>
+<script id="fixture" type="application/json">{"fixture":"replace-me"}</script>
+<script>
+'use strict';
+const d = JSON.parse(document.querySelector('#fixture').textContent);
+const $ = id => document.getElementById(id);
+const W = 640, H = 360;
+let t = 8.98, playing = false, candidateOn = true, showMap = false, openPoint = false, lastJump = null;
+let task = d.map.find(v => v.id === 'second'), requested = task;
+const edited = s => {
+  const p = d.pieces.find(p => s >= p.sourceStart && s < p.sourceEnd);
+  return p ? p.outputStart + (s - p.sourceStart) / p.speed : null;
+};
+for (const row of d.map) {
+  const option = document.createElement('option'); option.value = row.id; option.textContent = row.label;
+  $('task').append(option);
+}
+$('task').value = task.id;
+function src(ctx, s) {
+  const e = d.boundaries.findLast(b => b.t <= s), surface = e?.surface ?? 'unknown';
+  const box = (x,y,w,h,c) => {ctx.fillStyle=c;ctx.fillRect(x,y,w,h)};
+  const label = (x,y,data,colour='#f9eee1',size=12) => {ctx.font='600 '+size+'px system-ui';ctx.fillStyle=colour;ctx.fillText(data,x,y)};
+  box(0,0,W,H,surface==='settings'||surface==='settings-scrolled'?'#e3dac9':'#202628');
+  box(0,0,W,33,'#353537'); label(14,22,'● ● ●'); label(88,22,surface==='editor'?'编辑器 · 演示工程':surface==='peer'?'独立窗口 · 摆放 A / B':'应用设置 · 合成内容');
+  if (surface === 'peer') {
+    box(42,60,540,250,'#3a4140');
+    box(.18*W-16,.28*H-16,32,32,'#ffce8b'); label(.18*W-5,.28*H+4,'A','#302826');
+    box(.88*W-16,.78*H-16,32,32,'#f87958'); label(.88*W-5,.78*H+4,'B','#302826');
+    ctx.beginPath();ctx.moveTo(W*.18,H*.28);ctx.lineTo(W*.88,H*.78);ctx.setLineDash([5,5]);ctx.strokeStyle='#f7c7a0';ctx.stroke();ctx.setLineDash([]);
+  } else if (surface === 'editor') {
+    box(16,46,100,299,'#2b3134'); box(128,70,490,272,'#152028'); box(496,48,106,32,'#ff7658');
+    label(516,70,'打开设置','#252222'); for(let y=98;y<315;y+=22){box(161,y,180+(y%50),6,'#648675');box(350,y,70,6,'#87644d')}
+  } else {
+    box(40,54,550,260,'#faf1e1'); box(46,61,110,248,'#d3c5af');
+    label(61,92,surface==='unknown'?'内容待确认':'常规','#352b28');
+    box(210,109,225,34,surface==='settings-scrolled'?'#dfd2b5':'#ffe0bd');
+    label(222,133,surface==='settings-scrolled'?'滚动后的另一项':'同一位置重复点选','#38322b');
+    box(250,189,110,31,'#453d3b'); label(264,210,s>3.8?'sample ▍':'输入示例','#fff3dc');
+  }
+  const move = d.operations.findLast(o => o.t <= s);
+  if (move) {ctx.beginPath(); ctx.arc(move.x*W,move.y*H,7,0,Math.PI*2);ctx.strokeStyle='#ff663e';ctx.lineWidth=2;ctx.stroke()}
+}
+function paint() {
+  ['original','current','candidate'].forEach((id,i)=>{
+    const ctx=$(id).getContext('2d'), use = i===2&&!candidateOn?0:i;
+    const idx=Math.min(d.frames[use].frames.length-1,Math.round(t*60));
+    const [cx,cy,zoom]=d.frames[use].frames[idx];
+    ctx.clearRect(0,0,W,H);ctx.save(); ctx.translate(W/2,H/2);ctx.scale(zoom*d.projection.width,zoom*d.projection.height);ctx.translate(-cx*W,-cy*H);src(ctx,t);ctx.restore();
+    $(['o','u','c'][i]).textContent=zoom.toFixed(2)+'×'+(i===2&&!candidateOn?' / 关闭':'');
+  });
+  $('clock').textContent=t.toFixed(3)+' s';$('seek').value=t;
+  const point=$('map-point');point.hidden=!showMap||task.mapState!=='ready'||Math.abs(t-task.at)>.001;
+  point.style.left=(.5+(task.point.x-.5)*d.projection.width)*100+'%';
+  point.style.top=(.5+(task.point.y-.5)*d.projection.height)*100+'%';
+}
+function goto(n){ t=Math.max(0,Math.min(13.983,n));paint(); }
+function jump(op,source) {
+  lastJump=t;$('undo-jump').disabled=false;playing=false;$('play').textContent='播放';
+  goto(op.t);
+  $('jump').textContent=source+' → '+op.label+' · 成片 '+edited(op.t).toFixed(3)+' s · '+(op.id===requested.expected?'命中':'另一个操作');
+}
+function chip(op, source) {
+  const b=document.createElement('button'); b.textContent=edited(op.t).toFixed(3)+' s';
+  b.title=op.label;b.dataset.id=op.id;b.onclick=()=>jump(op,source);return b;
+}
+function update() {
+  $('map-toggle').setAttribute('aria-pressed',showMap);
+  $('map-toggle').textContent=showMap?'隐藏操作地图':'显示操作地图';
+  $('timeline').replaceChildren(...d.operations.filter(o=>o.t<=task.at&&edited(o.t)!==null).map(o=>chip(o,'时间轴')));
+  const text=document.createElement('p');text.id='result';
+  const actions=document.createElement('div');actions.className='marks';actions.id='map-actions';
+  text.textContent=!showMap?'地图关闭':task.mapState==='uncertain'?'内容连续性不明：不显示旧落点':task.mapState==='empty'?'这里没有可定位的保留落点':openPoint?'同处候选：'+task.mapCandidates.length:'点左边原片上的落点，查看对应时间';
+  if(showMap&&openPoint) actions.append(...task.mapCandidates.map(id=>chip(d.operations.find(o=>o.id===id),'操作地图')));
+  $('map-panel').replaceChildren(text,actions);
+}
+$('seek').oninput=e=>goto(+e.target.value);
+$('task').onchange=e=>{task=d.map.find(v=>v.id===e.target.value);requested=task;openPoint=false;$('jump').textContent='';goto(task.at);update()};
+$('map-toggle').onclick=()=>{showMap=!showMap;openPoint=false;if(showMap)goto(task.at);update();paint()};
+$('map-point').onclick=()=>{
+  if(task.mapCandidates.length===1){jump(d.operations.find(o=>o.id===task.mapCandidates[0]),'操作地图');return;}
+  openPoint=true;update();$('map-actions').firstElementChild?.focus();
+};
+$('undo-jump').onclick=()=>{if(lastJump===null)return;goto(lastJump);lastJump=null;$('jump').textContent='已撤销定位';$('undo-jump').disabled=true};
+$('toggle-candidate').onclick=()=>{candidateOn=!candidateOn;$('toggle-candidate').setAttribute('aria-pressed',candidateOn);$('toggle-candidate').textContent=candidateOn?'候选已启用':'候选已关闭';paint()};
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'暂停':'播放';let prev=performance.now();
+  if(playing)requestAnimationFrame(function loop(now){if(!playing)return;goto((t+(now-prev)/1000)%d.duration);prev=now;requestAnimationFrame(loop)})};
+paint(); update();
+// Deterministic, executable browser interactions; shell also tests that Chromium really rasterizes.
+if(new URL(location.href).searchParams.has('smoke')) {
+  const assert=(x,m)=>{if(!x)throw Error(m)};
+  $('task').dispatchEvent(new Event('change'));
+  $('map-toggle').click();assert(!$('map-point').hidden,'visible map point');$('map-point').click();assert($('map-actions').children.length===3,'repeat three');
+  $('map-actions').querySelector('[data-id=option-2]').click();assert($('jump').textContent.includes('1.765'),'edited time');
+  $('undo-jump').click();assert($('clock').textContent.includes('4.550'),'undo');
+  $('task').value='scroll';$('task').dispatchEvent(new Event('change'));
+  assert($('map-actions').children.length===0&&$('result').textContent.includes('不显示'),'scroll refusal');
+  goto(2.56);const canvas=$('candidate'), before=canvas.toDataURL();
+  $('toggle-candidate').click();assert(before!==canvas.toDataURL(),'disable candidate repaints');
+  $('toggle-candidate').click();assert(canvas.toDataURL()===before,'restore deterministic preview');
+  $('task').value='peer';$('task').dispatchEvent(new Event('change'));goto(8.98);
+  goto(task.at);$('map-point').click();assert($('jump').textContent.includes('6.470'),'drag found');goto(8.98);
+  document.body.dataset.smoke='pass';
+}
+</script>
+</html>
