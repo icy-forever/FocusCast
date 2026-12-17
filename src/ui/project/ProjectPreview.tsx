@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type RefObject, type CSSProperties } from 'react';
-import { EditableNumber, type NumberEditorHandle } from '../controls/EditableNumber';
-import { CURSOR_SIZE } from '../../domain/model/cursorSize';
+import type { NumberEditorHandle } from '../controls/EditableNumber';
+import { CursorStudio } from './CursorStudio';
+import { applyPointerStylePatch, pickPointerStyle, type PointerStyle, type PointerStylePatch } from '../../domain/pointerAppearance';
+import { deepEqual } from '../../domain/util/deepEqual';
 import { createConfirmedSaves } from './confirmedSaves';
 import { nextSceneSnapshot } from './editorSnapshots';
 import { createEditorClock, useEditorTime, type EditorClock } from './editorClock';
@@ -11,7 +13,7 @@ import type { PrivacySettingsKind } from '../../shared/avCapture';
 import { PrivacyLinks } from '../record/RecordingControls';
 import { createHistory } from '../../domain/history';
 import { canvasToSource, clampViewport, sourceToCanvas, visibleSourceRect } from '../../domain/layout';
-import { parseProject, type ProjectModel, type ZoomSegment } from '../../domain/model';
+import { parseProject, type ProjectModel, type Style, type ZoomSegment } from '../../domain/model';
 import { TimelineEditor } from './TimelineEditor';
 import { ExportPanel } from './ExportPanel';
 import { OverlayControls } from './OverlayControls';
@@ -70,12 +72,12 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
   }, (error) => { setSaveError(error); setSavePending(false); }));
   useEffect(() => saves.cancelScheduled, [saves]);
   const scene = useMemo(() => load.type === 'ready' ? buildProjectScene(sceneInputs, load.source.events, load.source.keys) : null, [sceneInputs, load]);
-  const readCursorSize = useCallback(() => confirmed.current.style.cursor.size, []);
+  const readStyle = useCallback(() => confirmed.current.style, []);
 
   const push = (next: ProjectModel) => {
     confirmed.current = next;
     setSavePending(true);
-    setSnapshots((old) => ({ project: next, sceneInputs: nextSceneSnapshot(old.sceneInputs, next) }));
+    setSnapshots((old) => ({ project: next, sceneInputs: nextSceneSnapshot(old.sceneInputs, next, true) }));
     void saves.enqueue(next);
   };
   const edit = (next: ProjectModel) => {
@@ -84,10 +86,10 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
     if (!validated.ok) { setSaveError(validated.errors[0]?.message ?? '编辑参数无效。'); return; }
     if (history.commit(validated.project)) push(history.read());
   };
-  const editCursorSize = (size: number) => {
+  const editPointer = (patch: PointerStylePatch) => {
     const current = confirmed.current;
-    if (current.style.cursor.size === size) return;
-    edit({ ...current, style: { ...current.style, cursor: { ...current.style.cursor, size } } });
+    const style = applyPointerStylePatch(current.style,patch);
+    if (!deepEqual(style,current.style)) edit({ ...current, style });
   };
   const step = (action: 'undo' | 'redo') => {
     if (transaction.current || slider.current?.cancel()) return;
@@ -188,7 +190,7 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
       {locked && <p className="project-preview__notice project-preview__status" role="status">正在确认工程保存，编辑暂不可用。</p>}
       {load.type === 'ready' && scene && <fieldset className="project-preview__interaction" disabled={locked} inert={locked} aria-busy={locked} aria-label="编辑工作台">
         <PreviewSurface project={project} sceneInputs={sceneInputs} source={load.source} scene={scene}
-        sliderRef={slider} locked={locked} readCursorSize={readCursorSize} onCursorSize={editCursorSize}
+        sliderRef={slider} locked={locked} readStyle={readStyle} onPointerStyle={editPointer}
         utility={utility} onUtility={setUtility} onEdit={edit}
         onUndo={() => step('undo')} onRedo={() => step('redo')} projectId={opened.projectId} runExport={runExport} />
       </fieldset>}
@@ -201,8 +203,8 @@ interface SurfaceProps {
   readonly sceneInputs: ProjectModel;
   readonly sliderRef: RefObject<NumberEditorHandle | null>;
   readonly locked: boolean;
-  readonly readCursorSize: () => number;
-  readonly onCursorSize: (size: number) => void;
+  readonly readStyle: () => Style;
+  readonly onPointerStyle: (patch: PointerStylePatch) => void;
   readonly onEdit: (next: ProjectModel) => void;
   readonly projectId: string;
   readonly runExport: (choice: ExportOptions) => Promise<ExportStatus | null>;
@@ -215,20 +217,23 @@ interface SurfaceProps {
 }
 
 function PreviewSurface({ project, sceneInputs, source, scene, utility, onUtility, onEdit, onUndo, onRedo,
-  projectId, runExport, readCursorSize, onCursorSize, sliderRef, locked }: SurfaceProps) {
+  projectId, runExport, readStyle, onPointerStyle, sliderRef, locked }: SurfaceProps) {
   const screen = useRef<HTMLVideoElement>(null);
   const secondary = useRef<HTMLVideoElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const transport = useRef<PreviewTransport | null>(null);
   const [clock] = useState(createEditorClock);
-  const draftSize = useRef<number | undefined>(undefined);
+  const draftAppearance = useRef<PointerStylePatch | undefined>(undefined);
   const redrawEditor = useRef<(() => void) | undefined>(undefined);
-  const previewSize = useCallback((size: number | undefined) => {
-    draftSize.current = size;
+  const previewPointer = useCallback((patch: PointerStylePatch | undefined) => {
+    draftAppearance.current = patch;
     redrawEditor.current?.();
   }, []);
-  useEffect(() => { redrawEditor.current?.(); }, [project.style.cursor.size]);
+  const readPointer = useCallback(() => {
+    return pickPointerStyle(applyPointerStylePatch(readStyle(),draftAppearance.current));
+  },[readStyle]);
+  useEffect(() => { redrawEditor.current?.(); }, [project.style.cursor,project.style.clickEffect]);
   const priorTime = useRef(scene.time);
   const [focus, setFocus] = useState<string | null>(null);
   const [focusDraft, setFocusDraft] = useState<{ x: number; y: number }>();
@@ -275,16 +280,16 @@ function PreviewSurface({ project, sceneInputs, source, scene, utility, onUtilit
       setQuality(1080);
       let disposed = false;
       let currentFrame: {t: number; q: number} | undefined;
-      let drawnSize: number | undefined;
+      let drawnPointer: PointerStyle | undefined;
       let queuedFrame: number | undefined;
       const redraw = () => {
         if (!currentFrame || disposed || video.seeking || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
         const { t, q } = currentFrame;
-        const size = draftSize.current ?? readCursorSize();
-        const ctx = scene.frameAt(t, q, 'export', size);
+        const pointer = readPointer();
+        const ctx = scene.frameAt(t, q, 'export', pointer);
         const picture = webcam?.at(t, !video.paused && !video.seeking, video.playbackRate) ?? null;
         compositor.render(video, ctx, picture);
-        drawnSize = compositor.contextLost ? undefined : size;
+        drawnPointer = compositor.contextLost ? undefined : pointer;
         target.dataset['sourceTime'] = String(t);
         target.dataset['webcamReady'] = String(Boolean(picture));
       };
@@ -293,7 +298,7 @@ function PreviewSurface({ project, sceneInputs, source, scene, utility, onUtilit
         queuedFrame = requestAnimationFrame(() => {
           queuedFrame = undefined;
           // A decoder callback that already drew this value satisfies the live edit.
-          if ((draftSize.current ?? readCursorSize()) !== drawnSize) redraw();
+          if (drawnPointer === undefined || !deepEqual(readPointer(),drawnPointer)) redraw();
         });
       };
       let imageBitmap: ImageBitmap | undefined;
@@ -336,7 +341,7 @@ function PreviewSurface({ project, sceneInputs, source, scene, utility, onUtilit
       transport.current = null;
       dispose?.();
     };
-  }, [scene, source, mix, projectId, imageRef, sound, clock, readCursorSize]);
+  }, [scene, source, mix, projectId, imageRef, sound, clock, readPointer]);
 
   function chooseBackground(): void {
     void window.api.invoke('project:chooseBackground', projectId).then((result) => {
@@ -486,9 +491,8 @@ function PreviewSurface({ project, sceneInputs, source, scene, utility, onUtilit
       </header>
       <div className="studio-inspector__body">
         <section className="project-preview__live-edit" aria-label="实时指针" hidden={tool !== 'pointer'}>
-          <EditableNumber label="光标大小" unit="×" min={CURSOR_SIZE.min} max={CURSOR_SIZE.max} step={0.01}
-            value={project.style.cursor.size} reset={CURSOR_SIZE.initial} disabled={locked}
-            editorRef={sliderRef} onPreview={previewSize} onCommit={onCursorSize} />
+          <CursorStudio style={project.style} disabled={locked} editorRef={sliderRef}
+            onPreview={previewPointer} onCommit={onPointerStyle} />
         </section>
         <div ref={setInspector} />
         <div hidden={tool !== 'overlay'}>

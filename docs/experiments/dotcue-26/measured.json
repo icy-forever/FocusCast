@@ -1,0 +1,570 @@
+{
+  "environment": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "release": "6.18.64",
+    "cpu": "AMD EPYC 9V74 80-Core Processor"
+  },
+  "latency": {
+    "mapAndTimelineAllTasks": {
+      "count": 60,
+      "operationsPerSample": 100,
+      "p50Ms": 0.06276638999999933,
+      "p95Ms": 0.2056367699999987
+    },
+    "currentTrajectoryBuild": {
+      "count": 60,
+      "operationsPerSample": 1,
+      "p50Ms": 2.1526219999998375,
+      "p95Ms": 6.337639000000081
+    },
+    "candidatePlanAfterBaseline": {
+      "count": 60,
+      "operationsPerSample": 1,
+      "p50Ms": 0.0368540000001758,
+      "p95Ms": 0.05351899999982379
+    },
+    "candidateIncludingBaseline": {
+      "count": 60,
+      "operationsPerSample": 1,
+      "p50Ms": 2.043101000000206,
+      "p95Ms": 4.147542000000158
+    },
+    "current840FrameScore": {
+      "count": 60,
+      "operationsPerSample": 1,
+      "p50Ms": 0.40634899999986374,
+      "p95Ms": 1.3994820000000345
+    },
+    "candidate840FrameScore": {
+      "count": 60,
+      "operationsPerSample": 1,
+      "p50Ms": 0.6495070000000851,
+      "p95Ms": 1.3604150000001027
+    }
+  },
+  "duration": 14,
+  "map": [
+    {
+      "id": "open",
+      "label": "打开设置",
+      "at": 1.12,
+      "point": {
+        "x": 0.83,
+        "y": 0.18
+      },
+      "expected": "settings",
+      "mapState": "ready",
+      "mapCandidates": [
+        "settings"
+      ],
+      "mapOutput": 1.03,
+      "roundTripError": 0,
+      "mapSteps": 2,
+      "timelineSeeks": 1,
+      "timelineTarget": 1.03,
+      "naiveLatest": "settings",
+      "naiveWrong": false
+    },
+    {
+      "id": "first",
+      "label": "重复落点：第一次",
+      "at": 4.55,
+      "point": {
+        "x": 0.37,
+        "y": 0.34
+      },
+      "expected": "option-1",
+      "mapState": "ready",
+      "mapCandidates": [
+        "option-1",
+        "option-2",
+        "option-3"
+      ],
+      "mapOutput": 1.6099999999999999,
+      "roundTripError": 2.220446049250313e-16,
+      "mapSteps": 3,
+      "timelineSeeks": 4,
+      "timelineTarget": 1.6099999999999999,
+      "naiveLatest": "option-3",
+      "naiveWrong": true
+    },
+    {
+      "id": "second",
+      "label": "重复落点：第二次",
+      "at": 4.55,
+      "point": {
+        "x": 0.37,
+        "y": 0.34
+      },
+      "expected": "option-2",
+      "mapState": "ready",
+      "mapCandidates": [
+        "option-1",
+        "option-2",
+        "option-3"
+      ],
+      "mapOutput": 1.765,
+      "roundTripError": 0,
+      "mapSteps": 3,
+      "timelineSeeks": 3,
+      "timelineTarget": 1.765,
+      "naiveLatest": "option-3",
+      "naiveWrong": true
+    },
+    {
+      "id": "third",
+      "label": "重复落点：第三次",
+      "at": 4.55,
+      "point": {
+        "x": 0.37,
+        "y": 0.34
+      },
+      "expected": "option-3",
+      "mapState": "ready",
+      "mapCandidates": [
+        "option-1",
+        "option-2",
+        "option-3"
+      ],
+      "mapOutput": 1.98,
+      "roundTripError": 0,
+      "mapSteps": 3,
+      "timelineSeeks": 2,
+      "timelineTarget": 1.98,
+      "naiveLatest": "option-3",
+      "naiveWrong": false
+    },
+    {
+      "id": "input",
+      "label": "输入框",
+      "at": 4.55,
+      "point": {
+        "x": 0.43,
+        "y": 0.56
+      },
+      "expected": "input",
+      "mapState": "ready",
+      "mapCandidates": [
+        "input"
+      ],
+      "mapOutput": 2.355,
+      "roundTripError": 0,
+      "mapSteps": 2,
+      "timelineSeeks": 1,
+      "timelineTarget": 2.355,
+      "naiveLatest": "input",
+      "naiveWrong": false
+    },
+    {
+      "id": "scroll",
+      "label": "滚动失稳，不应贴旧按钮",
+      "at": 5.45,
+      "point": {
+        "x": 0.37,
+        "y": 0.34
+      },
+      "expected": null,
+      "mapState": "uncertain",
+      "mapCandidates": [],
+      "mapOutput": null,
+      "roundTripError": null,
+      "mapSteps": 1,
+      "timelineSeeks": 5,
+      "timelineTarget": null,
+      "naiveLatest": "option-3",
+      "naiveWrong": true
+    },
+    {
+      "id": "trim",
+      "label": "删去的落点不能定位",
+      "at": 6.6,
+      "point": {
+        "x": 0.37,
+        "y": 0.34
+      },
+      "expected": null,
+      "mapState": "empty",
+      "mapCandidates": [],
+      "mapOutput": null,
+      "roundTripError": null,
+      "mapSteps": 1,
+      "timelineSeeks": 5,
+      "timelineTarget": null,
+      "naiveLatest": "option-3",
+      "naiveWrong": true
+    },
+    {
+      "id": "new-content",
+      "label": "滚动后确认的新落点",
+      "at": 7.2,
+      "point": {
+        "x": 0.37,
+        "y": 0.34
+      },
+      "expected": "after-scroll",
+      "mapState": "ready",
+      "mapCandidates": [
+        "after-scroll"
+      ],
+      "mapOutput": 4.79,
+      "roundTripError": 0,
+      "mapSteps": 2,
+      "timelineSeeks": 1,
+      "timelineTarget": 4.79,
+      "naiveLatest": "after-scroll",
+      "naiveWrong": false
+    },
+    {
+      "id": "unconfirmed",
+      "label": "信号不足",
+      "at": 7.87,
+      "point": {
+        "x": 0.37,
+        "y": 0.34
+      },
+      "expected": null,
+      "mapState": "uncertain",
+      "mapCandidates": [],
+      "mapOutput": null,
+      "roundTripError": null,
+      "mapSteps": 1,
+      "timelineSeeks": 6,
+      "timelineTarget": null,
+      "naiveLatest": "after-scroll",
+      "naiveWrong": true
+    },
+    {
+      "id": "peer",
+      "label": "新窗长拖动",
+      "at": 9.55,
+      "point": {
+        "x": 0.18,
+        "y": 0.28
+      },
+      "expected": "drag",
+      "mapState": "ready",
+      "mapCandidates": [
+        "drag"
+      ],
+      "mapOutput": 6.47,
+      "roundTripError": 0,
+      "mapSteps": 2,
+      "timelineSeeks": 1,
+      "timelineTarget": 6.47,
+      "naiveLatest": "drag",
+      "naiveWrong": false
+    },
+    {
+      "id": "return",
+      "label": "返回编辑器后区分旧设置",
+      "at": 10.91,
+      "point": {
+        "x": 0.83,
+        "y": 0.18
+      },
+      "expected": "return",
+      "mapState": "ready",
+      "mapCandidates": [
+        "return"
+      ],
+      "mapOutput": 8.59,
+      "roundTripError": 0,
+      "mapSteps": 2,
+      "timelineSeeks": 1,
+      "timelineTarget": 8.59,
+      "naiveLatest": "return",
+      "naiveWrong": false
+    }
+  ],
+  "variants": [
+    {
+      "id": "original",
+      "byGoal": [
+        {
+          "id": "settings-menu",
+          "missed": 0,
+          "frames": 20,
+          "framedZoom": 0,
+          "maxDrift": 0,
+          "from": 1.08,
+          "to": 1.4,
+          "reference": {
+            "cx": 0.5,
+            "cy": 0.5,
+            "scale": 1
+          }
+        },
+        {
+          "id": "dense-clicks",
+          "missed": 0,
+          "frames": 52,
+          "framedZoom": 0,
+          "maxDrift": 0,
+          "from": 1.81,
+          "to": 2.68,
+          "reference": {
+            "cx": 0.5,
+            "cy": 0.5,
+            "scale": 1
+          }
+        },
+        {
+          "id": "typing",
+          "missed": 0,
+          "frames": 48,
+          "framedZoom": 0,
+          "maxDrift": 0,
+          "from": 3.62,
+          "to": 4.43,
+          "reference": {
+            "cx": 0.5,
+            "cy": 0.5,
+            "scale": 1
+          },
+          "driftLimit": 0.09
+        },
+        {
+          "id": "drag",
+          "missed": 0,
+          "frames": 56,
+          "framedZoom": 0,
+          "maxDrift": 0,
+          "from": 8.53,
+          "to": 9.45,
+          "reference": {
+            "cx": 0.5,
+            "cy": 0.5,
+            "scale": 1
+          }
+        },
+        {
+          "id": "return-wide",
+          "missed": 0,
+          "frames": 19,
+          "framedZoom": 0,
+          "maxDrift": 0,
+          "from": 10.2,
+          "to": 10.5,
+          "reference": {
+            "cx": 0.5,
+            "cy": 0.5,
+            "scale": 1
+          }
+        }
+      ],
+      "repairs": [],
+      "spuriousTransitions": 0,
+      "spuriousFrames": 0
+    },
+    {
+      "id": "current",
+      "byGoal": [
+        {
+          "id": "settings-menu",
+          "missed": 0,
+          "frames": 20,
+          "framedZoom": 20,
+          "maxDrift": 0.21408043531091517,
+          "from": 1.08,
+          "to": 1.4,
+          "reference": {
+            "cx": 0.5633776658342771,
+            "cy": 0.24407100413067784,
+            "scale": 1.9803240740740744
+          }
+        },
+        {
+          "id": "dense-clicks",
+          "missed": 0,
+          "frames": 52,
+          "framedZoom": 52,
+          "maxDrift": 0.12939850802647146,
+          "from": 1.81,
+          "to": 2.68,
+          "reference": {
+            "cx": 0.49496295554779757,
+            "cy": 0.2994186255717836,
+            "scale": 2
+          }
+        },
+        {
+          "id": "typing",
+          "missed": 11,
+          "frames": 48,
+          "framedZoom": 37,
+          "maxDrift": 0.42323983561448875,
+          "from": 3.62,
+          "to": 4.43,
+          "reference": {
+            "cx": 0.43169697390240996,
+            "cy": 0.5368435302773171,
+            "scale": 2
+          },
+          "driftLimit": 0.09
+        },
+        {
+          "id": "drag",
+          "missed": 56,
+          "frames": 56,
+          "framedZoom": 0,
+          "maxDrift": 0.3262972778991292,
+          "from": 8.53,
+          "to": 9.45,
+          "reference": {
+            "cx": 0.3714914407015142,
+            "cy": 0.44500256847537384,
+            "scale": 2
+          }
+        },
+        {
+          "id": "return-wide",
+          "missed": 19,
+          "frames": 19,
+          "framedZoom": 0,
+          "maxDrift": 0.1475242814377936,
+          "from": 10.2,
+          "to": 10.5,
+          "reference": {
+            "cx": 0.7970774760024762,
+            "cy": 0.7485420860686135,
+            "scale": 2
+          }
+        }
+      ],
+      "repairs": [
+        "typing",
+        "drag",
+        "return-wide"
+      ],
+      "spuriousTransitions": 2,
+      "spuriousFrames": 68
+    },
+    {
+      "id": "candidate",
+      "byGoal": [
+        {
+          "id": "settings-menu",
+          "missed": 0,
+          "frames": 20,
+          "framedZoom": 0,
+          "maxDrift": 0.03884253558763979,
+          "from": 1.08,
+          "to": 1.4,
+          "reference": {
+            "cx": 0.5274658203124999,
+            "cy": 0.4725341796875001,
+            "scale": 1.0922851562499996
+          }
+        },
+        {
+          "id": "dense-clicks",
+          "missed": 0,
+          "frames": 52,
+          "framedZoom": 52,
+          "maxDrift": 0,
+          "from": 1.81,
+          "to": 2.68,
+          "reference": {
+            "cx": 0.4,
+            "cy": 0.45000000000000007,
+            "scale": 2
+          }
+        },
+        {
+          "id": "typing",
+          "missed": 0,
+          "frames": 48,
+          "framedZoom": 48,
+          "maxDrift": 0,
+          "from": 3.62,
+          "to": 4.43,
+          "reference": {
+            "cx": 0.4,
+            "cy": 0.45000000000000007,
+            "scale": 2
+          },
+          "driftLimit": 0.09
+        },
+        {
+          "id": "drag",
+          "missed": 0,
+          "frames": 56,
+          "framedZoom": 0,
+          "maxDrift": 0.003697568142042689,
+          "from": 8.53,
+          "to": 9.45,
+          "reference": {
+            "cx": 0.5273854244928623,
+            "cy": 0.5273854244928623,
+            "scale": 1.101427498121712
+          }
+        },
+        {
+          "id": "return-wide",
+          "missed": 0,
+          "frames": 19,
+          "framedZoom": 0,
+          "maxDrift": 0,
+          "from": 10.2,
+          "to": 10.5,
+          "reference": {
+            "cx": 0.5,
+            "cy": 0.5,
+            "scale": 1
+          }
+        }
+      ],
+      "repairs": [],
+      "spuriousTransitions": 0,
+      "spuriousFrames": 0
+    }
+  ],
+  "candidateShots": [
+    {
+      "start": 0.65,
+      "first": 1.03,
+      "last": 1.09,
+      "end": 1.14,
+      "aim": {
+        "cx": 0.7976190476190477,
+        "cy": 0.20238095238095236,
+        "scale": 2
+      }
+    },
+    {
+      "start": 1.44,
+      "first": 1.82,
+      "last": 4.34,
+      "end": 5,
+      "aim": {
+        "cx": 0.4,
+        "cy": 0.45000000000000007,
+        "scale": 2
+      }
+    },
+    {
+      "start": 6.46,
+      "first": 6.84,
+      "last": 6.8999999999999995,
+      "end": 7.56,
+      "aim": {
+        "cx": 0.37,
+        "cy": 0.34,
+        "scale": 2
+      }
+    },
+    {
+      "start": 8.350000000000001,
+      "first": 8.52,
+      "last": 9.46,
+      "end": 10.120000000000001,
+      "aim": {
+        "cx": 0.53,
+        "cy": 0.53,
+        "scale": 1.1111111111111112
+      }
+    }
+  ],
+  "candidateProtectedEpochs": 1
+}

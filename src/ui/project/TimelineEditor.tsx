@@ -14,7 +14,7 @@ import type { PreviewInputEvent, TrackWaveform } from '../../shared/preview';
 import { StyleControls } from './StyleControls';
 import { VideoStrip } from './VideoStrip';
 import type { StudioTool } from './studioTools';
-import { followScroll, groupMarks, visibleMarks, type ManualMark } from './timelineNavigators';
+import { followScroll, groupMarks, visibleMarks } from './timelineNavigators';
 import { ClockMarker } from './ClockMarker';
 import { useEditorTime, type EditorClock } from './editorClock';
 import './TimelineEditor.css';
@@ -99,7 +99,7 @@ export function TimelineEditor(p: TimelineProps) {
   const expectedScroll = useRef<number | null>(null);
   const [axisWidth, setAxisWidth] = useState(720);
   const [openedMarks, setOpenedMarks] = useState<string>();
-  const markers = (p.project as ProjectModel & { manualMarkers?: readonly ManualMark[] }).manualMarkers;
+  const markers = p.project.manualMarkers;
   const timelineMarks = useMemo(() => visibleMarks(markers ?? [], p.time), [markers, p.time]);
   const groups = useMemo(() => groupMarks(timelineMarks,total,axisWidth),[timelineMarks,total,axisWidth]);
   const openedGroup = groups.find((group) => group[0]?.id === openedMarks);
@@ -512,8 +512,8 @@ export function TimelineEditor(p: TimelineProps) {
         </div>
       </details>
       </div>
-      <div className="studio-parameters" data-tool={p.tool} hidden={p.tool === 'overlay' || p.tool === 'audio'}>
-      <StyleControls style={p.project.style} chooseBackground={p.onBackground} change={(style) => edit({ style })} />
+      <div className="studio-parameters" data-tool={p.tool} hidden={p.tool === 'overlay' || p.tool === 'audio' || p.tool === 'pointer'}>
+      <StyleControls style={p.project.style} showCursor={false} chooseBackground={p.onBackground} change={(style) => edit({ style })} />
       </div>
       <div className="studio-parameters" hidden={p.tool !== 'view'}>
       <details className="timeline__inspector"><summary>屏幕裁剪</summary><div className="timeline__actions">

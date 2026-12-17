@@ -1,6 +1,6 @@
 /* Real Electron UI/IPC, but solely a throwaway synthetic fixture. */
 const { app, desktopCapturer, dialog, ipcMain, session } = require('electron');
-const { join, resolve } = require('node:path');
+const { join, resolve, basename } = require('node:path');
 const { readFile, writeFile, readdir } = require('node:fs/promises');
 const { readFileSync } = require('node:fs');
 const assert = require('node:assert/strict');
@@ -17,8 +17,12 @@ app.getAppPath = () => dir;
 desktopCapturer.getSources = async () => [];
 dialog.showOpenDialog = async () => ({ canceled:false,filePaths:[dir] });
 let cancelledName = false;
-dialog.showSaveDialog = async (_window, opt) => ({ canceled:false,
-  filePath:join(dir,cancelledName ? 'Cancelled.mp4' : opt.defaultPath) });
+const exportedNames = {};
+dialog.showSaveDialog = async (_window, opt) => {
+  const file = cancelledName ? 'Cancelled.mp4' : basename(opt.defaultPath);
+  if (!cancelledName) exportedNames[format]=file;
+  return { canceled:false,filePath:join(dir,file) };
+};
 // Opt-in regression checks for #28. Only the real synthetic project is touched.
 const faults = !baseline && process.env.FOCUSCAST_SAVE_FAULTS === '1';
 const probeRetry = faults && process.env.FOCUSCAST_POINTER_CASE === 'long';
@@ -89,7 +93,8 @@ function installMetrics() {
   globalThis.HTMLCanvasElement.prototype.getContext = function(type, attrs) {
     if (type !== 'webgl2' || !attrs) return get.call(this,type,attrs);
     // Preserve drawing buffer only in this synthetic harness for later exact readback.
-    counters.glRequests = (counters.glRequests||0)+1;
+    // Cursor Studio's on-demand scratch canvas is independent of the real player.
+    if (this.closest('.project-preview__stage')) counters.glRequests = (counters.glRequests||0)+1;
     return get.call(this,type,{...attrs,preserveDrawingBuffer:true});
   };
   const OriginalAudio = globalThis.Audio;
@@ -522,7 +527,7 @@ app.on('browser-window-created', (_event, win) => {
             await e("document.querySelector('.export-panel').open=true");
             await click('保存导出…');
             await event('mouseReleased',bx+bw*.44,by);
-            await watch(`document.querySelector('.export-panel').innerText.includes('已导出 FocusCast.${format}')`,45000);
+            await watch(`document.querySelector('.export-panel').innerText.includes(${JSON.stringify('已导出 '+exportedNames[format])})`,45000);
             assert.equal(saveCount,beforeSave,'export must discard unconfirmed size');
             assert.equal(await sliderValue(),3.625);
             assert.deepEqual(rgba[format],hashes,'exact RGBA hashes for confirmed cursor at three '+format.toUpperCase()+' frames');
@@ -538,7 +543,7 @@ app.on('browser-window-created', (_event, win) => {
           await click('取消导出');
           await watch("document.querySelector('.export-panel').innerText.includes('已取消导出')");
           assert.ok(!(await readdir(dir)).some(x=>x==='Cancelled.mp4'||x.startsWith('.focuscast-export-')));
-          captures.export={...phases,sizeOnDisk:out(),cancelledCleanly:true};
+          captures.export={...phases,files:exportedNames,sizeOnDisk:out(),cancelledCleanly:true};
         }
         if(instrumented && !shouldExport){
           // Isolated sustained slow-draw injection, not included in latency/FPS comparisons.

@@ -15,6 +15,10 @@ uniform sampler2D u_glyph;
 uniform vec2 u_rotation;      // cos, sin
 uniform vec2 u_trail;         // output px
 uniform float u_cursorSize;
+uniform vec2 u_hotspot;       // physical anchor inside the glyph texture, undisturbed by scaling
+uniform vec4 u_fill;
+uniform vec4 u_stroke;
+uniform float u_shadow;
 out vec4 outColor;
 
 float roundedDistance(vec2 p) {
@@ -24,10 +28,13 @@ float roundedDistance(vec2 p) {
 
 vec4 cursorTap(vec2 p) {
   vec2 local = vec2(dot(p, u_rotation), dot(p, vec2(-u_rotation.y, u_rotation.x)));
-  vec2 uv = local / u_cursorSize + vec2(0.25);
+  vec2 uv = local / u_cursorSize + u_hotspot;
   if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) return vec4(0.0);
-  vec4 t = texture(u_glyph, uv);
-  return vec4(t.rgb * t.a, t.a);
+  vec3 mask = texture(u_glyph, uv).rgb;
+  float fill = mask.r * u_fill.a;
+  float stroke = mask.g * u_stroke.a * (1.0 - fill);
+  float shadow = mask.b * u_shadow * (1.0 - fill - stroke);
+  return vec4(srgbToLinear(u_fill.rgb) * fill + srgbToLinear(u_stroke.rgb) * stroke, fill + stroke + shadow);
 }
 
 void main() {

@@ -75,6 +75,7 @@ it.runIf(enabled)('lays out actual Electron chrome with light and dark media and
     const args = process.platform === 'linux' ? ['--ozone-platform=headless','--use-gl=angle',
       '--use-angle=swiftshader','--enable-unsafe-swiftshader'] : [];
     if (process.platform === 'linux' && process.env['FOCUSCAST_SMOKE_NO_SANDBOX'] === '1') args.push('--no-sandbox');
+    if (process.env['FOCUSCAST_WORKBENCH_SCALE'] === '1.5') args.push('--force-device-scale-factor=1.5');
     await writeFile(join(dir, 'frames.json'), JSON.stringify({ light, dark, desk }));
     await run(requireHere('electron') as string, [...args, 'scripts/workbench-frames.cjs'], {
       env: { ...process.env, FOCUSCAST_WORKBENCH_FIXTURE: dir }, timeout: 20000, windowsHide: true,
@@ -112,9 +113,17 @@ it.runIf(enabled)('lays out actual Electron chrome with light and dark media and
     });
     expect(result.stdout, result.stderr).toContain('WORKBENCH_E2E_PASS');
     expect(result.stderr).not.toContain('WORKBENCH_E2E_FAIL');
+    const evidence = result.stdout.match(/WORKBENCH_E2E_PASS (\{[^\n]+\})/)?.[1];
+    expect(evidence).toBeDefined();
+    if (evidence) {
+      const actual = JSON.parse(evidence) as { dpr: number };
+      if (process.env['FOCUSCAST_WORKBENCH_SCALE'] === '1.5') expect(actual.dpr).toBeCloseTo(1.5, 2);
+      console.info('Workbench branding evidence:', evidence);
+    }
     if (screenshots) expect(await readdir(screenshots)).toEqual(expect.arrayContaining([
       '01-capture-desk.png','02-editor-light.png','03-editor-dark.png','04-editor-compact.png','05-editor-plain.png',
       '06-compact-light.png','07-compact-dark.png','layout.json',
+      '05-recording-route.png','06-keyboard-focus.png','brand-metrics.json',
     ]));
   } finally { await rm(dir,{recursive:true,force:true}); }
 });

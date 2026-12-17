@@ -72,3 +72,34 @@ describe('time-based pointer effects', () => {
     }));
   });
 });
+
+describe('#25 press pins with a decorated pointer', () => {
+  it('wakes on the down event after idle and pins that point even if the log has a same-tick move', () => {
+    const effects = build([move(0, .4), down(4, .46), move(4, .7), up(4.25)]);
+    expect(effects.at(3.7).cursor).toBeNull();
+    const at = effects.at(4);
+    expect(at.cursor?.alpha).toBe(1);
+    expect(at.cursor?.position.x).toBeCloseTo(.4, 12);
+    expect(at.clicks[0]?.position).toEqual(at.cursor?.position);
+  });
+
+  it('uses the last down for an irreducible duplicate timestamp without drawing outside capture', () => {
+    const actualOutside = { ...down(1, .6), outside: true } as InputEvent;
+    const effects = build([down(1, .46), actualOutside, move(1, .7)]);
+    expect(effects.at(1).cursor).toBeNull();
+    expect(effects.at(1).clicks).toHaveLength(1);
+  });
+
+  it('keeps a held press on its shape at a custom amount and respects its up envelope', () => {
+    const style = createDefaultStyle();
+    style.cursor.style = 'dart';
+    style.cursor.size = 3;
+    style.cursor.press = .3;
+    style.cursor.hotspot = { x: -4.5, y: 2.25 };
+    const effects = build([down(1), up(2)], { style });
+    expect(effects.at(1.1).cursor?.size).toBeCloseTo(2.1, 10);
+    expect(effects.at(1.1).cursor?.appearance).toMatchObject({ glyph: 'dart', hotspot: style.cursor.hotspot });
+    expect(effects.at(2.05).cursor?.size).toBeCloseTo(2.55, 10);
+    expect(effects.at(2.11).cursor?.size).toBeCloseTo(3, 10);
+  });
+});

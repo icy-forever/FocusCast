@@ -13,7 +13,7 @@
  *     newer or foreign writer fails with a precise path instead of losing data on the next save.
  */
 import { z } from 'zod';
-import { CURSOR_SIZE } from './cursorSize';
+import { CURSOR_HOTSPOT, CURSOR_PRESS, CURSOR_SIZE } from './cursorSize';
 
 /** Current `project.json` format version. Bump it together with a migration (task 4.2). */
 export const CURRENT_FORMAT_VERSION = 2;
@@ -248,7 +248,8 @@ export const FrameStyleSchema = z.strictObject({
 /** Cursor rendering (Requirements 10.4, 11, 12). */
 export const CursorStyleSchema = z.strictObject({
   hidden: z.boolean(),
-  style: z.enum(['system', 'macos', 'windows', 'dot']),
+  // Keep all original ids. 'system' is a semantic fallback, not a captured native bitmap.
+  style: z.enum(['system', 'macos', 'windows', 'dot', 'dart', 'ring']),
   /** Multiplier of the native cursor size in Source_Frame pixels; grows with the zoom (11.4). */
   size: between(CURSOR_SIZE.min, CURSOR_SIZE.max),
   /** 0 draws the raw recorded positions (11.2). */
@@ -256,6 +257,16 @@ export const CursorStyleSchema = z.strictObject({
   tilt: z.strictObject({ enabled: z.boolean(), maxDeg: between(0, 30) }),
   idleHide: z.strictObject({ enabled: z.boolean(), seconds: between(1, 10) }),
   motionBlur: z.boolean(),
+  /** Absent values preserve legacy colors or use the selected skin's own palette. */
+  fill: ColorSchema.optional(),
+  stroke: ColorSchema.optional(),
+  shadow: unit.optional(),
+  /** A point on the glyph in unscaled pixels relative to its natural tip/center; not a log offset. */
+  hotspot: z.strictObject({
+    x: between(CURSOR_HOTSPOT.min, CURSOR_HOTSPOT.max), y: between(CURSOR_HOTSPOT.min, CURSOR_HOTSPOT.max),
+  }).optional(),
+  /** Fractional shrink under a held press; absent retains the original 15% shrink. */
+  press: between(CURSOR_PRESS.min, CURSOR_PRESS.max).optional(),
 });
 
 /** Click effect (Requirement 13). */
@@ -396,6 +407,14 @@ export const AudioMixSchema = z.strictObject({
   micMuted: z.boolean(),
 });
 
+/** Intentional recorder flag; seconds on the original source clock, never on the edited timeline. */
+export const MAX_MANUAL_MARKERS = 10_000;
+export const ManualMarkerSchema = z.strictObject({
+  id: nonEmpty.max(80),
+  t: seconds,
+  label: nonEmpty.max(80),
+});
+
 const ProjectObjectSchema = z.strictObject({
   formatVersion: z.literal(CURRENT_FORMAT_VERSION),
   media: ProjectMediaSchema,
@@ -414,6 +433,8 @@ const ProjectObjectSchema = z.strictObject({
   cutRanges: z.array(CutRangeSchema),
   /** Non-destructive clip boundaries, strictly increasing in Source_Time. */
   videoSplits: z.array(seconds).max(10_000),
+  /** Older projects omit this field. Equal times are allowed; IDs distinguish adjacent flags. */
+  manualMarkers: z.array(ManualMarkerSchema).max(MAX_MANUAL_MARKERS).optional(),
   /** Non-overlapping, in any order (Requirement 20.4). */
   speedRanges: z.array(SpeedRangeSchema),
   annotations: z.array(AnnotationSchema),
@@ -466,6 +487,18 @@ function checkProjectInvariants(p: ProjectShape, ctx: IssueSink): void {
       else seen.set(item.id, `${key}[${i}]`);
     });
   }
+
+  (p.manualMarkers ?? []).forEach((item, i, markers) => {
+    if (item.t > p.duration + EPS) {
+      addIssue(ctx, ['manualMarkers', i, 't'], 'Marker must not exceed the project duration');
+    }
+    if (i > 0 && item.t < markers[i - 1]!.t) {
+      addIssue(ctx, ['manualMarkers', i, 't'], 'Markers must be sorted by source time');
+    }
+    const owner = seen.get(item.id);
+    if (owner !== undefined) addIssue(ctx, ['manualMarkers', i, 'id'], 'Duplicate id "' + item.id + '" (already used by ' + owner + ')');
+    else seen.set(item.id, 'manualMarkers[' + i + ']');
+  });
 
   checkSortedNonOverlapping(p.zoomSegments, 'zoomSegments', ctx);
   checkNonOverlapping(p.speedRanges, 'speedRanges', ctx);
@@ -542,4 +575,5 @@ export type ProjectMedia = z.infer<typeof ProjectMediaSchema>;
 export type SourceFrameSize = z.infer<typeof SourceFrameSizeSchema>;
 export type Crop = z.infer<typeof CropSchema>;
 export type AudioMix = z.infer<typeof AudioMixSchema>;
+export type ManualMarker = z.infer<typeof ManualMarkerSchema>;
 export type ProjectModel = z.infer<typeof ProjectSchema>;

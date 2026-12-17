@@ -18,7 +18,9 @@ export function PresetPanel({ project, onEdit, expanded }: { readonly project: P
     }, () => setNotice('操作未完成，请稍后重试。')).finally(() => setBusy(false));
   }
   useEffect(() => { run(() => window.api.invoke('preset:list')); }, []);
-  return <details className="overlay-editor preset-panel" open={expanded}>
+  return <details className="overlay-editor preset-panel" open={expanded} onToggle={(e) => {
+     if (e.currentTarget.open) run(() => window.api.invoke('preset:list'));
+   }}>
     <summary>样式预设</summary>
     <div className="overlay-editor__row">
       <label>选择预设 <select aria-label="选择预设" value={item?.id ?? ''} onChange={(e) => setSelected(e.currentTarget.value)}>

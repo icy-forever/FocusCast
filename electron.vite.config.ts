@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
+import { BRAND } from './src/shared/brand';
 import { buildContentSecurityPolicy, hashInlineScripts } from './src/main/security/csp';
 
 /**
@@ -53,6 +54,9 @@ export default defineConfig({
         input: resolve('src/ui/index.html'),
       },
     },
-    plugins: [react(), contentSecurityPolicy()],
+    plugins: [react(), {
+      name: 'focuscast:display-title',
+      transformIndexHtml: (html) => html.replace('__FOCUSCAST_DISPLAY_TITLE__', () => BRAND.name),
+    }, contentSecurityPolicy()],
   },
 });

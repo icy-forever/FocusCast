@@ -1,0 +1,32 @@
+.dotcue-lockup.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--s-2);
+  min-height: 31px;
+}
+.dotcue-lockup__mark { flex: none; display: block; }
+.dotcue-lockup__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.dotcue-lockup__wordmark {
+  display: block;
+  flex: none;
+  width: 79px;
+  height: 20px;
+  background: var(--fg-0);
+  mask: url('../shared/brand-assets/dotcue-wordmark.svg') center / contain no-repeat;
+}
+.dotcue-lockup__companion {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .035em;
+  color: var(--fg-1);
+}
+.dotcue-lockup__companion span { margin-inline-end: 3px; color: var(--accent); }
+@media (forced-colors: active) {
+  .dotcue-lockup__wordmark { background: CanvasText; forced-color-adjust: none; }
+}

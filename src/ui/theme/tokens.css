@@ -6,31 +6,39 @@
   color-scheme: dark;
 
   /* Surfaces */
-  --bg-0: #101315; /* app background, mirrored by BRAND.windowBackground */
-  --bg-1: #171b1d;
-  --bg-2: #22272a;
-  --bg-3: #2e3538;
-  --mat: #0a0c0d;
-  --line: #30373a;
-  --line-strong: #525d60;
+  --bg-0: #131412; /* app background, mirrored by BRAND.windowBackground */
+  --bg-1: #1b1c19;
+  --bg-2: #262724;
+  --bg-3: #32332e;
+  --mat: #0b0c0b;
+  --line: #343630;
+  --line-strong: #55564d;
 
   /* Text */
-  --fg-0: #f2f4f2;
-  --fg-1: #b1bcba;
-  --fg-2: #9aa7a5;
+  --fg-0: #f5f3eb;
+  --fg-1: #c2c2b8;
+  --fg-2: #a19f96;
 
   /* Accent and status */
-  --accent: #abe0b1;
-  --accent-hover: #c2eac5;
-  --on-accent: #15241b;
-  --accent-soft: #223f34;
-  --accent-track: #376054;
-  --rec: #f48e7e;
-  --ok: #9ed5ae;
-  --warn: #f0c789;
-  --warn-line: #5e513b;
-  --warn-soft: #2a251e;
-  --focus: #cbefbd;
+  --accent: #ff6838;
+  --accent-hover: #ff855d;
+  --on-accent: #24140d;
+  --accent-soft: #462b22;
+  --accent-track: #77503d;
+  --rec: #ff5241;
+  --ok: #bcd7a8;
+  --warn: #ffcb77;
+  --warn-line: #705633;
+  --warn-soft: #2d261b;
+  --focus: #ffd284;
+  --off: #898a80;
+  --danger: #ff776b;
+
+  /* Solid confirmation/export; deliberately distinct from an orange selection or record lamp. */
+  --action: #f0eee6;
+  --action-hover: #fffdf5;
+  --on-action: #1b1b18;
+  --control-disabled-opacity: .52;
 
   /* Radii */
   --r-sm: 6px;
@@ -48,10 +56,9 @@
   --s-7: 28px;
   --s-8: 32px;
 
-  /* Type. Fonts are never fetched remotely (offline app, strict CSP); Inter is used only if
-     installed locally, otherwise the Segoe UI / system stack applies. */
-  --font-ui: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+  /* Fonts are never fetched remotely. Use Windows, CJK and offline system fallbacks. */
+  --font-ui: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
   --text-base: 13px;
   --leading-base: 1.45;
 
@@ -59,7 +66,8 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --dur-fast: 120ms;
+  --dur-press: 75ms;
+  --dur-fast: 90ms;
   --dur-base: 200ms;
   --dur-slow: 320ms;
 
@@ -71,6 +79,7 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     /* Near zero rather than 0 so transitionend/animationend still fire. */
+    --dur-press: 0.01ms;
     --dur-fast: 0.01ms;
     --dur-base: 0.01ms;
     --dur-slow: 0.01ms;

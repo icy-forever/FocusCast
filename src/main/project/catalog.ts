@@ -3,7 +3,7 @@
  * Native recovery actions operate on random IDs resolved here, never paths from a renderer.
  */
 import { constants as fsConstants } from 'node:fs';
-import { execFile } from 'node:child_process';
+import { execFile, type ExecFileOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFile, link, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
@@ -12,7 +12,8 @@ import { migrateToCurrent } from '../../domain/migrations';
 import { createDefaultProject } from '../../domain/model';
 import { createTimeMapper } from '../../domain/timeMapper';
 import { buildConcatArgs, buildConcatList } from '../capture/ffmpegArgs';
-import { listSegmentFiles } from '../capture/segments';
+import { listSegmentFiles, SCREEN_CAPTURE_MANIFEST } from '../capture/segments';
+import { readRecordingMarkers } from '../recording/markerJournal';
 import { createEventLogHeader, serializeLogLine } from '../input/eventLog';
 import type { HomeProject, InterruptedRecording, ProjectHomeState, RecoverResult } from '../../shared/projectHome';
 import type { ProjectOpenResult } from '../../shared/project';
@@ -35,7 +36,8 @@ interface CatalogOptions {
   readonly recordingBusy: () => boolean;
   readonly trash: (folder: string) => Promise<void>;
   readonly onRecoveryError?: (error: unknown) => void;
-  readonly execute?: typeof run;
+  readonly execute?: (file: string, args: readonly string[], options: ExecFileOptions) =>
+    Promise<{ stdout: string | Buffer; stderr: string | Buffer }>;
 }
 
 async function isReal(path: string, kind: 'file' | 'directory'): Promise<boolean> {
@@ -200,6 +202,35 @@ export function createProjectCatalog(opts: CatalogOptions) {
     return out;
   }
 
+  // A reassembled, incomplete recording has no reliable mapping from the recorder clock to
+  // remuxed frame timing. Only attach flags when the untouched screen.mp4 has a complete timing
+  // manifest and the marker lands in a decoded run, not merely within some accumulated duration.
+  async function recoverableMarkerSpans(dir: string, decodedDuration: number): Promise<readonly { start: number; end: number }[]> {
+    try {
+      const manifest = JSON.parse((await boundedRead(join(dir, SCREEN_CAPTURE_MANIFEST), 1024 * 1024)).toString('utf8')) as {
+        version?: unknown; screen?: unknown; fps?: unknown; runs?: unknown;
+      };
+      if (manifest.version !== 1 || manifest.screen !== 'screen.mp4' ||
+          (manifest.fps !== 30 && manifest.fps !== 60) || !Array.isArray(manifest.runs)) return [];
+      let previousMediaEnd = 0;
+      let previousSourceStart = -1;
+      const result: Array<{ start: number; end: number }> = [];
+      const tolerance = 2 / manifest.fps;
+      for (const run of manifest.runs) {
+        if (!run || typeof run !== 'object') return [];
+        const { sourceTimeStart: source, mediaStart: media, mediaDuration: length, preroll: pre = 0 } = run as Record<string, unknown>;
+        if (typeof source !== 'number' || !Number.isFinite(source) || source < 0 || source < previousSourceStart ||
+            typeof media !== 'number' || !Number.isFinite(media) || media < 0 || Math.abs(media - previousMediaEnd) > tolerance ||
+            typeof length !== 'number' || !Number.isFinite(length) || length <= 0 ||
+            typeof pre !== 'number' || !Number.isFinite(pre) || pre < 0 || pre >= length) return [];
+        result.push({ start: source, end: source + length - pre });
+        previousSourceStart = source;
+        previousMediaEnd = media + length;
+      }
+      return Math.abs(previousMediaEnd - decodedDuration) <= tolerance ? result : [];
+    } catch { return []; }
+  }
+
   async function recover(id: string): Promise<RecoverResult> {
     if (destLock) return { ok: false, message: '已有另一个恢复操作在进行。' };
     destLock = true;
@@ -236,6 +267,13 @@ export function createProjectCatalog(opts: CatalogOptions) {
       await writeFile(generatedEvents, serializeLogLine(capture) + '\n', { flag: 'wx' });
       const project = createDefaultProject({ duration: info.duration, media: { screen: mediaRef },
         inputLogRef: eventRef, sourceFrame: { width: info.w, height: info.h } });
+      const journal = await readRecordingMarkers(c.dir).catch(() => []);
+      const markerSpans = finished && journal.length ? await recoverableMarkerSpans(paths.mediaDir, finished.duration) : [];
+      const markers = journal.filter(({ t }) => t <= project.duration && markerSpans.some(({ start, end }) => t >= start - .001 && t <= end + .001));
+      if (markers.length) project.manualMarkers = markers;
+      const markerNotice = markers.length < journal.length
+        ? '有人工标记无法与恢复的画面可靠对齐；未加入时间轴，原始标记记录仍在工程目录。'
+        : markers.length > 0 ? '已恢复可与画面对齐的人工标记。' : undefined;
       const tempProject = join(scratch ?? (scratch = await mkdtemp(join(paths.mediaDir, '.recover-'))), 'project.json');
       await writeFile(tempProject, JSON.stringify(project, null, 2) + '\n', { flag: 'wx' });
       // Atomic publish by link without overwrite; never mutate a concurrent or corrupt project.json.
@@ -248,7 +286,7 @@ export function createProjectCatalog(opts: CatalogOptions) {
       if (!opened.ok) return { ok: false, message: '画面已恢复，工程尚未打开。可从首页选择该目录。' };
       await remember(c.dir);
       candidates.delete(id);
-      return { ok: true, opened };
+      return { ok: true, opened, ...(markerNotice ? { markerNotice } : {}) };
     } catch (error) {
       opts.onRecoveryError?.(error);
       return { ok: false, message: '无法完整恢复这段录制。原始分段没有被删除或覆盖。' };

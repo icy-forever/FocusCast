@@ -97,15 +97,18 @@ for (const [label, length, w, h] of [['short',8,1440,900], ['long',600,960,600]]
       const report = JSON.parse(await readFile(join(dir,'pointer-report.json'),'utf8'));
       if (!baseline && label==='short') {
         const inspect=async (name:string) => JSON.parse((await run(ffprobe,['-v','error','-show_streams','-show_format','-of','json',join(dir,name)])).stdout);
-        const mp4=await inspect('FocusCast.mp4');
+        const {mp4: mp4Name,gif: gifName}=report.export.files as Record<'mp4'|'gif',string>;
+        expect(mp4Name).toMatch(/^(FocusCast|Dotcue)\.mp4$/);
+        expect(gifName).toMatch(/^(FocusCast|Dotcue)\.gif$/);
+        const mp4=await inspect(mp4Name);
         expect(mp4.streams).toEqual(expect.arrayContaining([expect.objectContaining({codec_name:'h264',width:1920,height:1080}),
           expect.objectContaining({codec_name:'aac'})]));
         expect(Math.abs(Number(mp4.format.duration)-.6)).toBeLessThanOrEqual(1/30+.002);
-        const gif=await inspect('FocusCast.gif');
+        const gif=await inspect(gifName);
         expect(gif.streams[0]).toMatchObject({codec_name:'gif',width:1920,height:1080});
         expect(Math.abs(Number(gif.format.duration)-.6)).toBeLessThanOrEqual(1/15+.004);
         // Check full media decodability as well as the container's header claims.
-        for(const file of ['FocusCast.mp4','FocusCast.gif']) {
+        for(const file of [mp4Name,gifName]) {
           await run(ffmpeg,['-v','error','-xerror','-threads','2','-i',join(dir,file),'-f','null','-']);
         }
         report.formats={fullyDecoded:true,mp4: 'H.264/AAC 1920×1080',gif: 'GIF 1920×1080',mp4Seconds:Number(mp4.format.duration),gifSeconds:Number(gif.format.duration)};
