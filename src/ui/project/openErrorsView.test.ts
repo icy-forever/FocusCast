@@ -15,7 +15,7 @@ import {
 
 describe('messages', () => {
   it('asks the user to upgrade for a newer format version', () => {
-    expect(unsupportedVersionMessage(3)).toBe('此工程由更新版本的 FocusCast 创建（格式 v3），请升级后再打开。');
+    expect(unsupportedVersionMessage(3)).toBe('此工程由更新版本的 Dotcue · 落点 创建（格式 v3），请升级后再打开。');
     const result: ProjectOpenError = { ok: false, reason: 'unsupported_version', errors: [], formatVersion: 3 };
     expect(openErrorText(result).body).toBe(unsupportedVersionMessage(3));
   });

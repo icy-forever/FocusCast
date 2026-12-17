@@ -110,7 +110,7 @@ it.runIf(enabled)('opens an offline project, seeks to identical pixels, plays th
       expect(result.stdout, result.stderr).toContain('EXPORT_E2E_PASS');
       const probe = process.env['FOCUSCAST_SMOKE_FFPROBE'] ?? (process.platform === 'win32'
         ? resolve('resources', 'ffmpeg', 'ffprobe.exe') : 'ffprobe');
-      const inspect = async (ext: string) => JSON.parse((await run(probe, ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', join(dir, `FocusCast.${ext}`)])).stdout) as {
+      const inspect = async (ext: string) => JSON.parse((await run(probe, ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', join(dir, `Dotcue.${ext}`)])).stdout) as {
         streams: Array<{ codec_name: string; width?: number; height?: number; nb_frames?: string }>; format: { duration: string };
       };
       const mp4 = await inspect('mp4');
