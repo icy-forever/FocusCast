@@ -15,6 +15,8 @@ export interface RecordingRequest {
   readonly av: AvCaptureConfig;
 }
 
+export type OverlayDragPhase = 'begin' | 'move' | 'end';
+
 export type RecordingCommand = 'cancel' | 'pause' | 'resume' | 'stop' | 'mark' | 'retry-save' | 'restart' | 'discard' | 'clear';
 export type RecordingPhase = 'idle' | 'countdown' | 'preparing' | 'recording' | 'paused' | 'stopping' | 'saved' | 'error';
 

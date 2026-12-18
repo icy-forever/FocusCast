@@ -57,10 +57,12 @@
   --s-8: 32px;
 
   /* Fonts are never fetched remotely. Use Windows, CJK and offline system fallbacks. */
-  --font-ui: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
   --text-base: 13px;
   --leading-base: 1.45;
+  --text-tool: 13px;
+  --text-value: 14px;
 
   /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);

@@ -91,6 +91,9 @@ it.runIf(enabled)('lays out actual Electron chrome with light and dark media and
       media:{screen:'media/screen.mp4'},inputLogRef:'events.jsonl' });
     styleProject.style.background = { type:'solid', color:'#252a2a' };
     styleProject.style.frame.padding = .018;
+    if(process.env['FC_AUDIT_CONTROL_REVIEW']==='1') Object.assign(styleProject.style.cursor,
+      {style:'ring',fill:'#FF6838',stroke:'#191510',shadow:.18,hotspot:{x:-.25,y:0}});
+
     styleProject.zoomSegments = [{ id:'synth-shot', start:.4,end:2.65,scale:1.25,enter:.4,exit:.5,easing:'easeInOut',
       origin:'manual',focusMode:'fixed',focus:{x:.5,y:.5} }];
     if (process.env['FOCUSCAST_STUDIO_MARKS'] === '1') Object.assign(styleProject, { manualMarkers: [3.035,8.522,8.584,8.647].map((t,i) =>

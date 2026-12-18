@@ -6,6 +6,7 @@
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
+import { createInputHookService, type HookHandlers } from '../src/main/input/hook';
 import { createEventLogHeader, serializeLogLine } from '../src/main/input/eventLog';
 import { createProjectStore, defaultProjectsRoot } from '../src/main/project/store';
 import { createRecordingClock } from '../src/main/recording/clock';
@@ -23,6 +24,10 @@ export function createAdapter(base: string, entry: string, preload: string, main
   const captureRect: Rect = { x: -106, y: 0, width: 640, height: 360 };
   const bindings = new Map<string, () => void>();
   let raw = 0n;
+  const useOverlayInput = process.env['FC_AUDIT_OVERLAY'] === '1';
+  let eventHooks: HookHandlers | undefined;
+  let mouse = {x:480,y:100};
+  let overlayPort: ReturnType<typeof installRecordingOverlay> | undefined;
   let started = 0;
   let stopped = 0;
   let avPrepare = 0;
@@ -68,8 +73,13 @@ export function createAdapter(base: string, entry: string, preload: string, main
         },
       };
     },
-    input: ({ capture, outPath, recordKeyboard }) => ({
-      start: () => writeFile(outPath, serializeLogLine(createEventLogHeader(capture, 1, recordKeyboard)) + '\n', { flag: 'wx' }),
+    input: (call) => useOverlayInput ? createInputHookService({...call,ownOverlay:{
+      hit:p=>overlayPort?.hit(p)===true,dragging:()=>overlayPort?.dragging===true,
+    }},{
+      loadBackend:async ()=>({start(handlers){eventHooks=handlers;return ()=>{eventHooks=undefined;};}}),
+      getCursorShape:()=> 'arrow', getCursorPos:()=> null, getWindowCaptureRect:()=>null,
+    }) : ({
+      start: () => writeFile(call.outPath, serializeLogLine(createEventLogHeader(call.capture, 1, call.recordKeyboard)) + '\n', { flag: 'wx' }),
       stop: async () => ({ eventCount: 0, polledMoveCount: 0 }),
     }),
     av: {
@@ -84,9 +94,14 @@ export function createAdapter(base: string, entry: string, preload: string, main
     writeLog: (file, contents) => writeFile(file, contents, { flag: 'wx' }),
     journalMarker: ({ dir }, marker) => appendRecordingMarker(dir, marker),
   });
-  const overlay = installRecordingOverlay({
+  const overlay = overlayPort = installRecordingOverlay({
     entry, webPreferences: { ...secureWebPreferences(preload), ...(process.platform === 'linux' ? { offscreen: true } : {}) }, controls: controller,
     workArea: () => ({ x: 0, y: 0, width: 960, height: 600 }),
+    cursor: () => mouse,
+    hit: (win,p) => {
+      const r=win.getBounds();
+      return p.x>=r.x && p.x<r.x+r.width && p.y>=r.y && p.y<r.y+r.height;
+    },
     exclude: () => { attempted++; return allowedOverlay ? 'excluded' : 'blacked-out'; },
   });
   const shortcuts = createRecordingShortcuts({
@@ -98,6 +113,8 @@ export function createAdapter(base: string, entry: string, preload: string, main
     event.sender.id === main.webContents.id || (action !== 'start' && overlay.owns(event.sender.id)));
   return {
     handlers, overlay,
+    setMouse(x: number,y: number){mouse={x,y};},
+    input(kind:'mousedown'|'mousemove'|'mouseup', x:number,y:number){eventHooks?.[kind]({x,y,button:1});},
     advance: (ms: number) => { raw += BigInt(ms) * 1_000_000n; },
     allowToolbar: () => { allowedOverlay = true; },
     trigger: (key: string) => bindings.get(key)?.(),

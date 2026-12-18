@@ -43,3 +43,7 @@
   .home__intro { align-items: start; }
   .home__footer { flex-wrap: wrap; }
 }
+
+.home__diagnostics { color:var(--fg-2); font-size:12px; }
+.home__diagnostics summary { cursor:pointer; }
+.home__diagnostics > p { margin-top:5px; }

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import type { EditorCloseGuard } from '../shared/nativeClose';
+import { useEffect, useRef, useState } from 'react';
 import { BRAND } from '../shared/brand';
 import { BrandLockup } from './BrandLockup';
 import type { PrivacySettingsKind } from '../shared/avCapture';
@@ -108,6 +109,11 @@ function capabilitiesView(state: CapabilitiesState): {
 }
 
 export function App() {
+  const editorClose = useRef<EditorCloseGuard | null>(null);
+  useEffect(() => window.nativeClose.watch(
+    () => editorClose.current?.prepare() ?? Promise.resolve('ready'),
+    () => editorClose.current?.release(),
+  ), []);
   const [opened, setOpened] = useState<ProjectOpenSuccess | null>(null);
   const [recording, setRecording] = useState(false);
   const [recordNotices, setRecordNotices] = useState<readonly string[]>([]);
@@ -116,7 +122,7 @@ export function App() {
   const capture = useCaptureCapabilities();
   const capabilities = capabilitiesView(capture);
   const captureReady = capture.status === 'ready' && (capture.capabilities.gfxcapture || capture.capabilities.ddagrab);
-  if (opened) return <ProjectPreview key={opened.projectId} opened={opened} notices={recordNotices} privacy={privacy} onHome={() => {
+  if (opened) return <ProjectPreview key={opened.projectId} opened={opened} nativeGuard={editorClose} notices={recordNotices} privacy={privacy} onHome={() => {
     setRecordNotices([]); setPrivacy([]);
     setOpened(null);
   }} />;
@@ -150,9 +156,12 @@ export function App() {
 
         {!recording && <RecentProjects onOpened={(project, notice) => { setRecordNotices(notice ? [notice] : []); setOpened(project); }} />}
         <footer className="home__footer">
-          <p className="home__caps" data-tone={capabilities.tone} title={capabilities.detail} role="status">
-            <span className="home__caps-dot" aria-hidden="true" /><span>{capabilities.label}</span>
-          </p>
+          <details className="home__diagnostics">
+            <summary>采集诊断</summary>
+            <p className="home__caps" data-tone={capabilities.tone} title={capabilities.detail} role="status">
+              <span className="home__caps-dot" aria-hidden="true" /><span>{capabilities.label}</span>
+            </p>
+          </details>
           <p>素材只保存在本机</p>
         </footer>
       </div>

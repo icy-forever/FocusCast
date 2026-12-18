@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type RefObject, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject, type CSSProperties } from 'react';
+import type { EditorCloseGuard } from '../../shared/nativeClose';
 import type { NumberEditorHandle } from '../controls/EditableNumber';
 import { CursorStudio } from './CursorStudio';
 import { applyPointerStylePatch, pickPointerStyle, type PointerStyle, type PointerStylePatch } from '../../domain/pointerAppearance';
@@ -15,6 +16,7 @@ import { createHistory } from '../../domain/history';
 import { canvasToSource, clampViewport, sourceToCanvas, visibleSourceRect } from '../../domain/layout';
 import { parseProject, type ProjectModel, type Style, type ZoomSegment } from '../../domain/model';
 import { TimelineEditor } from './TimelineEditor';
+import { StudioGlyph } from './TimelineZoom';
 import { ExportPanel } from './ExportPanel';
 import { OverlayControls } from './OverlayControls';
 import { PresetPanel } from './PresetPanel';
@@ -33,6 +35,7 @@ import './ProjectPreview.css';
 interface Props {
   readonly opened: ProjectOpenSuccess;
   readonly onHome: () => void;
+  readonly nativeGuard: RefObject<EditorCloseGuard | null>;
   readonly notices?: readonly string[];
   readonly privacy?: readonly PrivacySettingsKind[];
 }
@@ -49,7 +52,7 @@ function stamp(total: number): string {
   return `${min}:${String(seconds).padStart(2, '0')}.${String(centis % 100).padStart(2, '0')}`;
 }
 
-export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props) {
+export function ProjectPreview({ opened, onHome, nativeGuard, notices, privacy = [] }: Props) {
   const [load, setLoad] = useState<LoadState>({ type: 'loading' });
   const [closeError, setCloseError] = useState('');
   const [closing, setClosing] = useState(false);
@@ -77,6 +80,7 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
   const push = (next: ProjectModel) => {
     confirmed.current = next;
     setSavePending(true);
+    setCloseError('');
     setSnapshots((old) => ({ project: next, sceneInputs: nextSceneSnapshot(old.sceneInputs, next, true) }));
     void saves.enqueue(next);
   };
@@ -122,6 +126,27 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
     transaction.current = false;
     setLocked(false);
   }
+  const nativeOwnsLock = useRef(false);
+  useLayoutEffect(() => {
+    nativeGuard.current = {
+      async prepare() {
+        if (!nativeOwnsLock.current && !beginTransaction()) return 'busy';
+        nativeOwnsLock.current = true;
+        // Retain and retry the renderer's own confirmed snapshot, not the possibly older
+        // main-process value. This also covers an update that was queued or rejected at IPC.
+        if (await saves.retry(confirmed.current)) return 'ready';
+        setCloseError('还有修改未保存，已保留在编辑台。');
+        return 'unsaved';
+      },
+      release() {
+        if (!nativeOwnsLock.current) return;
+        nativeOwnsLock.current = false;
+        endTransaction();
+      },
+    };
+    return () => { nativeGuard.current = null; };
+  }, [nativeGuard, saves]);
+
   async function runExport(choice: ExportOptions): Promise<ExportStatus | null> {
     if (!beginTransaction()) return null;
     try {
@@ -242,6 +267,13 @@ function PreviewSurface({ project, sceneInputs, source, scene, utility, onUtilit
   const [imageNotice, setImageNotice] = useState('');
   const latestProject = useRef(project); latestProject.current = project;
   const [playing, setPlaying] = useState(false);
+  const [fullView, setFullView] = useState<'native' | 'window'>();
+  const fullRequest = useRef(0);
+  useEffect(() => {
+    const changed = () => setFullView(document.fullscreenElement === surface.current ? 'native' : undefined);
+    document.addEventListener('fullscreenchange',changed);
+    return () => document.removeEventListener('fullscreenchange',changed);
+  }, []);
   const [quality, setQuality] = useState(1080);
   const [error, setError] = useState('');
   const [tool, setTool] = useState<StudioTool>('camera');
@@ -353,12 +385,20 @@ function PreviewSurface({ project, sceneInputs, source, scene, utility, onUtilit
 
   const toggle = () => playing ? transport.current?.pause() : transport.current?.play();
   const fullscreen = async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await surface.current?.requestFullscreen();
-    } catch {
-      setError('当前窗口无法进入全屏。');
-    }
+    const request = ++fullRequest.current;
+    if (fullView === 'window') { setFullView(undefined); return; }
+    if (document.fullscreenElement) { await document.exitFullscreen().catch(() => undefined); return; }
+    const element=surface.current;
+    if (!element) return;
+    // Non-interactive display servers can leave the native promise unresolved.
+    const fallback = () => {
+      if (request===fullRequest.current && element.isConnected && !document.fullscreenElement) setFullView('window');
+    };
+    if (!document.fullscreenEnabled || !element.requestFullscreen) { fallback(); return; }
+    const deadline = window.setTimeout(fallback,500);
+    try { await element.requestFullscreen(); fallback(); }
+    catch { fallback(); }
+    finally { window.clearTimeout(deadline); }
   };
   const disabled = total === 0 || error.length > 0;
 
@@ -421,6 +461,7 @@ function PreviewSurface({ project, sceneInputs, source, scene, utility, onUtilit
           return;
         }
         if (event.key === 'Escape') {
+          if (fullView === 'window') { setFullView(undefined); return; }
           if (utility) { onUtility(undefined); return; }
           setCameraPick(false); setAnnotationPick(null); setFocus(null); setFocusDraft(undefined);
         }
@@ -433,7 +474,7 @@ function PreviewSurface({ project, sceneInputs, source, scene, utility, onUtilit
       setPanel(next !== tool || !panel);
       setTool(next);
     }} />
-    <div className="project-preview__workbench" ref={surface} tabIndex={0} aria-label="播放预览">
+    <div className="project-preview__workbench" data-window-fill={fullView === 'window'} ref={surface} tabIndex={0} aria-label="播放预览">
       <div className="project-preview__monitor-bar">
         <span><i className="project-preview__monitor-dot" data-playing={playing} aria-hidden="true" />{playing ? '播放中' : '预览'}</span>
         <span>{project.style.aspect === 'original' ? '原始画幅' : project.style.aspect}</span>
@@ -474,15 +515,21 @@ function PreviewSurface({ project, sceneInputs, source, scene, utility, onUtilit
       {total === 0 && <p role="status" className="project-preview__notice">所有素材均被剪切，暂无可播放的画面。</p>}
       {error && <p role="alert" className="project-preview__notice">{error}</p>}
       <div className="project-preview__transport">
-        <button type="button" className="project-preview__play" disabled={disabled} onClick={toggle}>{playing ? '暂停' : '播放'}</button>
+        <div className="project-preview__play-group">
+          <button type="button" className="project-preview__play" disabled={disabled} onClick={toggle} title={playing ? '暂停' : '播放'}>
+            <StudioGlyph name={playing ? 'pause' : 'play'} /><span className="project-preview__sr">{playing ? '暂停' : '播放'}</span>
+          </button>
+          <PlaybackTime clock={clock} total={total} />
+        </div>
         <SeekControls clock={clock} total={total} disabled={disabled} seek={(t) => transport.current?.seek(t)} />
         <span className="project-preview__tier" aria-label="合成短边">{quality}px</span>
-        <button type="button" onClick={() => void fullscreen()}>全屏</button>
+        <button type="button" className="project-preview__full" onClick={() => void fullscreen()}
+          title={fullView ? '退出全屏' : '全屏'}><StudioGlyph name="full" /><span className="project-preview__sr">{fullView ? '退出全屏' : '全屏'}</span></button>
       </div>
     </div>
     <TimelineEditor project={project} time={scene.time} fps={source.fps ?? 30} clock={clock} events={source.events}
       systemWaveform={source.systemWaveform} micWaveform={source.micWaveform}
-      inspector={inspector} tool={tool} film={source.screen} playing={playing} lensCurve={lensCurve} selectedFocus={focus} onFocus={(id) => { setFocusDraft(undefined); setFocus(id); if (id) canvas.current?.focus(); }} onSeek={(t) => transport.current?.seek(t)}
+      inspector={inspector} tool={tool} film={source.screen} playing={playing} lensCurve={lensCurve} selectedFocus={focus} onFocus={(id) => { setFocusDraft(undefined); setFocus(id); if (id) canvas.current?.focus({preventScroll:true}); }} onSeek={(t) => transport.current?.seek(t)}
       onBackground={chooseBackground} onPlay={toggle} onEdit={onEdit} onUndo={onUndo} onRedo={onRedo} />
     <aside className="project-preview__inspector" id="studio-inspector" aria-label="属性" hidden={!panel}>
       <InspectorGrip size={panelWidth} onSize={setPanelWidth} />
@@ -518,14 +565,16 @@ function PreviewSurface({ project, sceneInputs, source, scene, utility, onUtilit
 function SeekControls({ clock, total, disabled, seek }: { clock: EditorClock; total: number;
   disabled: boolean; seek: (time: number) => void }) {
   const time = Math.min(useEditorTime(clock), total);
-  return <>
-    <label className="project-preview__seek">
+  return <label className="project-preview__seek">
       <span className="project-preview__sr">播放位置</span>
       <input type="range" min={0} max={total} step="any" value={time} disabled={disabled}
         aria-valuetext={stamp(time)} onChange={(event) => seek(event.currentTarget.valueAsNumber)} />
-    </label>
-    <output className="project-preview__time">{stamp(time)} / {stamp(total)}</output>
-  </>;
+    </label>;
+}
+
+function PlaybackTime({ clock,total }: { clock:EditorClock;total:number }) {
+  const time=Math.min(useEditorTime(clock),total);
+  return <output className="project-preview__time"><strong>{stamp(time)}</strong><span> / {stamp(total)}</span></output>;
 }
 
 function FocusGuide({ shot, focusDraft, clock, scene, quality }: { shot: ZoomSegment; focusDraft?: { x: number; y: number };

@@ -171,8 +171,12 @@ app.once('browser-window-created', (_event, window) => {
       const scrolls = "(() => {const lane=document.querySelector('.timeline__scroll');return lane.scrollWidth-lane.clientWidth>2;})()";
       assert.equal(await evaluate(scrolls), false, 'all tracks fit at the default 1× zoom');
       const zoom = (value) => evaluate(`(() => {
-        const select=document.querySelector('[aria-label="时间轴缩放"]'); select.value=${JSON.stringify(value)};
-        select.dispatchEvent(new Event('change',{bubbles:true}));
+        const button=document.querySelector('[aria-label="时间轴缩放"]');
+        if(button instanceof HTMLSelectElement) {
+          button.value=${JSON.stringify(value)};button.dispatchEvent(new Event('change',{bubbles:true}));
+        } else {
+          button.click(); document.querySelector('[role=menuitemradio][data-factor="'+${JSON.stringify(value)}+'"]').click();
+        }
       })()`);
       await choose(1.1);
       await zoom('8');
@@ -190,7 +194,7 @@ app.once('browser-window-created', (_event, window) => {
         assert.equal(await visible(),true,'zoomed timeline follows beyond 2.63 seconds');
         await evaluate("document.querySelector('.timeline__scroll').scrollLeft=0");
         await waitUntil("document.querySelector('.timeline__scroll').dataset.following==='false'");
-        await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='找回播放头').click()");
+        await evaluate("(document.querySelector('.timeline__follow[aria-checked=false]')||[...document.querySelectorAll('button')].find(b=>b.textContent==='找回播放头')).click()");
         await waitUntil("document.querySelector('.timeline__scroll').dataset.following==='true'");
         assert.equal(await visible(),true);
       } else await choose(2.63);
@@ -236,6 +240,10 @@ app.once('browser-window-created', (_event, window) => {
       await snapshot('07-compact-dark');
       if(output) await writeFile(join(output,'layout.json'), JSON.stringify({studio,wide,compact},null,2));
       const compactFrame=await frameProof();
+      if(process.env.FC_AUDIT_CONTROL_REVIEW==='1') {
+        await require('./control-review.cjs').reviewControls({win:window,output,evaluate,waitUntil,choose,snapshot});
+      }
+
       const dpr=await evaluate('devicePixelRatio');
       const route = new BrowserWindow({
         width: 480, height: 148, show: false, frame: false, skipTaskbar: true,

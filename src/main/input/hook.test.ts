@@ -158,6 +158,44 @@ describe('pure helpers', () => {
 });
 
 describe('InputHookService', () => {
+  it('excludes floating actions, drag-out release, and the fallback sampler without masking a later normal click', async () => {
+    let front=true, drag=false;
+    const current = {x:1012,y:57,button:1};
+    const outside = {x:1700,y:460,button:1};
+    const r=rig({ownOverlay:{hit:(p)=>front && p.y<78,dragging:()=>drag}});
+    r.clock.start();
+    await r.service.start();
+    vi.advanceTimersByTime(3000);
+    r.hook.mousedown(current);
+    drag=true;
+    r.hook.mousemove(outside);
+    r.env.cursor=outside;
+    vi.advanceTimersByTime(90); // normal 60 Hz fallback would write outside during this hold
+    r.clock.pause();
+    r.hook.mouseup(outside);
+    drag=false;
+    front=false;
+    r.clock.resume();
+    vi.advanceTimersByTime(15);
+    r.hook.mousedown(current); // the same pixel is now actual content
+    r.hook.mouseup(current);
+    expect(ofType(r.events,'move')).toEqual([{type:'move',t:3.105,x:.506,y:.057,outside:false}]);
+    expect(ofType(r.events,'down')).toHaveLength(1);
+    expect(ofType(r.events,'up')).toHaveLength(1);
+    expect((await r.service.stop()).polledMoveCount).toBe(0);
+  });
+
+  it('preserves the release if a content gesture began off the overlay', async () => {
+    const r=rig({ownOverlay:{hit:(p)=>p.y<78,dragging:()=>false}});
+    r.clock.start(); await r.service.start();
+    r.hook.mousedown({x:140,y:150,button:1});
+    r.hook.mousemove({x:400,y:35});
+    r.hook.mouseup({x:400,y:35,button:1});
+    expect(ofType(r.events,'down')).toHaveLength(1);
+    expect(ofType(r.events,'up')).toHaveLength(1);
+    await r.service.stop();
+  });
+
   it('writes the header and the initial state, then records hook events', async () => {
     const r = rig();
     r.env.cursor = { x: 1000, y: 500 };

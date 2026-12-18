@@ -2,6 +2,7 @@ import type { ScreenTiming } from '../../domain/screenTiming';
 import type { TimeMapper } from '../../domain/timeMapper';
 import type { PreviewSound } from './previewAudio';
 import { createPreviewQuality } from './previewQuality';
+import { audioClockCorrection } from './previewAudioClock';
 
 export type SourceAction =
   | { readonly type: 'frame'; readonly output: number; readonly speed: number }
@@ -92,21 +93,40 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
     for (const { media } of audio) media.pause();
     opts.sound.reset();
   };
+  const alignments = new WeakMap<HTMLAudioElement,number>();
+  const pendingPlay = new WeakSet<HTMLAudioElement>();
   function syncAudio(source: number, speed: number, force = false): void {
+    const now=performance.now();
+    const running = wantsPlay && !buffering && !video.paused && !video.seeking &&
+      seekFrame === undefined && pendingSource === undefined;
     for (const { media, muted } of audio) {
       if (media.readyState < 1) continue;
-      const running = wantsPlay && !buffering && !video.paused && !video.seeking && pendingSource === undefined;
       if (muted || (Number.isFinite(media.duration) && source >= media.duration)) {
-        media.pause();
-        continue;
+        media.pause(); continue;
       }
-      media.playbackRate = speed;
-      if (force || Math.abs(media.currentTime - source) > 0.04) {
-        if (Math.abs(media.currentTime - source) > EPS) media.currentTime = source;
+      if (!running && !force) { media.pause(); continue; }
+      const t=Math.max(0,source);
+      const first=running && media.paused && !pendingPlay.has(media);
+      const c=audioClockCorrection(t,media.currentTime,speed,force || first,now-(alignments.get(media) ?? -Infinity));
+      if (c.align && (!media.seeking || force)) {
+        media.currentTime=t;
+        alignments.set(media,now);
       }
-      if (running && media.paused) void media.play().catch(() => undefined);
-      else if (!running) media.pause();
+      if (Math.abs(media.playbackRate-c.rate)>.001) media.playbackRate=c.rate;
+      if (first) {
+        pendingPlay.add(media);
+        void media.play().catch(() => undefined).finally(()=>{pendingPlay.delete(media);});
+      } else if (!running) media.pause();
     }
+  }
+
+  // A frame's presentation timestamp drives the camera. The decoder's continuous media
+  // clock drives audio; chasing the last drawn frame injects up to a frame of artificial lag.
+  function audioFromDecoder(force = false): void {
+    if (!wantsPlay || video.seeking || pendingSource !== undefined || seekFrame !== undefined) return;
+    const matching=timing.fromMedia(video.currentTime);
+    if (matching.skipToSource !== undefined || time.toOutput(matching.sourceTime) === null) { pauseAudio(); return; }
+    syncAudio(matching.sourceTime,time.speedAt(matching.sourceTime),force);
   }
 
   function pause(): void {
@@ -135,13 +155,13 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
       return;
     }
     if (video.playbackRate !== action.speed) video.playbackRate = action.speed;
+    audioFromDecoder();
     const start = performance.now();
     opts.draw(source, quality.shortEdge);
     if (wantsPlay && !video.paused && !buffering) {
       const next = quality.observe(start, performance.now() - start, (opts.sourceFps ?? 30) * action.speed);
       if (next !== undefined) opts.onQuality(next);
     }
-    syncAudio(source, action.speed);
     output = endRequested ? total : action.output;
     if (wantsPlay && !video.paused && !buffering) opts.sound.tick(action.output);
     opts.onTime(output);
@@ -200,8 +220,8 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
     // HTMLMediaElement rounds its clock to the decoder time base. Use the exact requested
     // timeline time for geometry so paused preview and export produce the same composition.
     const t = expected === undefined ? timing.fromMedia(video.currentTime).sourceTime : seekFloor;
-    paint(t);
     syncAudio(t, time.speedAt(t), true);
+    paint(t);
     resume();
   }
 
@@ -224,6 +244,7 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
   const onWaiting = () => { buffering = true; quality.resetCadence(); pauseAudio(); };
   const onPlaying = () => {
     buffering = false;
+    audioFromDecoder(true);
     frames();
   };
   const onEnded = () => {
@@ -241,6 +262,8 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
     ['waiting', onWaiting], ['playing', onPlaying], ['ended', onEnded], ['error', onError],
   ];
   for (const [name, fn] of listeners) video.addEventListener(name, fn);
+  const onAudioReady = () => { audioFromDecoder(); };
+  for (const { media } of audio) media.addEventListener('canplay', onAudioReady);
   if (video.readyState >= 1) onMetadata();
 
   return {
@@ -277,6 +300,7 @@ export function createPreviewTransport(opts: DriverOptions): PreviewTransport {
       seekFrame = undefined;
       cancel();
       for (const [name, fn] of listeners) video.removeEventListener(name, fn);
+      for (const { media } of audio) media.removeEventListener('canplay', onAudioReady);
       video.pause();
       pauseAudio();
     },

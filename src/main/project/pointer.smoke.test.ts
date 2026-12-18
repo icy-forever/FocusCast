@@ -13,6 +13,7 @@ const run = promisify(execFile);
 const local = createRequire(import.meta.url);
 const enabled = process.env['FOCUSCAST_POINTER_SMOKE'] === '1';
 const baseline = process.env['FOCUSCAST_POINTER_BASELINE'] === '1';
+const syncPhases = process.env['FC_AUDIT_SYNC_PHASES'] === '1';
 const ffmpeg = process.env['FOCUSCAST_SMOKE_FFMPEG'] ?? (process.platform === 'win32'
   ? resolve('resources', 'ffmpeg', 'ffmpeg.exe') : 'ffmpeg');
 const ffprobe = process.env['FOCUSCAST_SMOKE_FFPROBE'] ?? (process.platform === 'win32'
@@ -29,11 +30,14 @@ async function fixture(dir: string, duration: number): Promise<void> {
   // Repeated closed GOP slate via packet copies, not a screen recording.
   const short = join(dir, 'slate.mp4');
   await run(ffmpeg, ['-v','error','-nostdin','-f','lavfi','-i','testsrc=size=1920x1080:rate=30',
-    '-t','6','-pix_fmt','yuv420p','-threads','3','-c:v','libx264','-preset','fast','-crf','24','-g','30',
+    ...(syncPhases ? ['-vf',"drawbox=x=8:y=8:w=48:h=48:color=black:t=fill,drawbox=x=8:y=8:w=48:h=48:color=white:t=fill:enable='lt(mod(t,1),0.100)'"] : []),
+    '-t','6','-pix_fmt','yuv420p' ,'-threads','3','-c:v','libx264','-preset','fast','-crf','24','-g','30',
     '-keyint_min','30','-sc_threshold','0','-movflags','+faststart',short]);
   await run(ffmpeg, ['-v','error','-nostdin','-stream_loop','-1','-i',short,'-t',String(duration),
     '-c','copy','-movflags','+faststart',join(dir, 'media', 'screen.mp4')]);
-  await run(ffmpeg, ['-v','error','-nostdin','-f','lavfi','-i','sine=frequency=440:sample_rate=16000',
+  await run(ffmpeg, ['-v','error','-nostdin','-f','lavfi','-i',syncPhases
+    ? "aevalsrc=0.42*sin(2*PI*440*t)*lt(mod(t\\,1)\\,0.100):s=16000"
+    : 'sine=frequency=440:sample_rate=16000',
     '-t',String(duration),'-c:a','pcm_s16le',join(dir,'media','audio.wav')]);
   const project = createDefaultProject({ duration, sourceFrame: { width: 1920, height: 1080 },
     inputLogRef: 'events.jsonl', media: { screen: 'media/screen.mp4', audioSystem: 'media/audio.wav' } });
@@ -82,8 +86,8 @@ for (const [label, length, w, h] of [['short',8,1440,900], ['long',600,960,600]]
       const env: NodeJS.ProcessEnv = { ...process.env, FOCUSCAST_POINTER_WORK: dir, FOCUSCAST_POINTER_CASE: label,
         FOCUSCAST_POINTER_SIZE: `${w},${h}`, FOCUSCAST_POINTER_EXPORT: !baseline && label==='short' ? '1' : '0' };
       delete env['FOCUSCAST_INPUT_PROBE']; delete env['FOCUSCAST_AV_PROBE'];
-      const result = await new Promise<{ code: number | null; stdout: string; stderr: string }>((done, fail) => {
-        const p = spawn(electron,[...args,'scripts/preview-pointer-smoke.cjs'],{env,windowsHide:true});
+      const launch = (environment: NodeJS.ProcessEnv) => new Promise<{ code: number | null; stdout: string; stderr: string }>((done, fail) => {
+        const p = spawn(electron,[...args,'scripts/preview-pointer-smoke.cjs'],{env:environment,windowsHide:true});
         const timeout = setTimeout(()=>p.kill(),145000);
         let stdout='',stderr='';
         p.stdout.on('data',(b:Buffer)=>{ stdout+=b; });
@@ -91,6 +95,46 @@ for (const [label, length, w, h] of [['short',8,1440,900], ['long',600,960,600]]
         p.on('error',fail);
         p.on('close',(code)=>{clearTimeout(timeout);done({code,stdout,stderr});});
       });
+      const result = await launch(env);
+      if (env['FC_AUDIT_NATIVE_CLOSE']==='1' && label==='short') {
+        expect(result.stderr).not.toContain('POINTER_E2E_FAIL');
+        const audit = JSON.parse(await readFile(join(dir,'native-close.json'),'utf8'));
+        console.info('NATIVE_CLOSE',JSON.stringify(audit));
+        expect(audit).toMatchObject({initial:3.437,visible:3.537,rejectedStillVisible:3.537,homeBlocked:true});
+        expect(audit.steps).toEqual([
+          ...['blocked-home','native-close-blocked','native-close-canceled','app-quit-blocked','retry-still-blocked']
+            .map(phase=>({phase,disk:3.437,destroyed:false})),
+          ...['window-closed','will-quit','quit'].map(phase=>({phase,disk:3.537,destroyed:true})),
+        ]);
+        const reopen = await launch({ ...env, FC_AUDIT_NATIVE_REOPEN:'1' });
+        expect(reopen.stdout,reopen.stderr).toContain('NATIVE_REOPEN_PASS 3.537');
+        if(output) {
+          await mkdir(output,{recursive:true});
+          await writeFile(join(output,'native-close.json'), JSON.stringify({...audit,reopen:3.537},null,2)+'\n');
+        }
+        return;
+      }
+      if(syncPhases) {
+        expect(result.stdout,result.stderr).toContain('SYNC_PHASES_PASS');
+        const json=JSON.parse(await readFile(join(dir,'sync-phases.json'),'utf8'));
+        // Confirm that the authored synthetic visual/audio markers are actually encoded on the
+        // same second, not just two constant tracks. This is not a display/loopback latency test.
+        const video=join(dir,'media','screen.mp4'), audio=join(dir,'media','audio.wav');
+        const luminance=async(s:string)=> (await run(ffmpeg,['-v','error','-ss',s,'-i',video,'-vf','crop=24:24:12:12,format=gray','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+        const ampt=async(s:string)=> (await run(ffmpeg,['-v','error','-ss',s,'-i',audio,'-t','0.035','-f','s16le','pipe:1'],{encoding:'buffer'})).stdout;
+        const bright=await luminance('2.05'), dark=await luminance('2.30'), tone=await ampt('2.05'), idle=await ampt('2.30');
+        expect(bright[100]).toBeGreaterThan(225);
+        expect(dark[100]).toBeLessThan(25);
+        expect(tone.some(x=>x!==0)).toBe(true);
+        expect(idle.every(x=>x===0)).toBe(true);
+        for(const name of ['start','seek','resume','steady']) expect(json.phases[name].frames).toBeGreaterThan(0);
+        if(output) {
+          await mkdir(output,{recursive:true});
+          await writeFile(join(output,`sync-${process.env['FC_AUDIT_SYNC_REFERENCE']==='1'?'before':'after'}-${label}.json`),
+            JSON.stringify({...json,fixtureMarkersEncodedTogether:true},null,2)+'\n');
+        }
+        return;
+      }
       expect(result.stdout, result.stderr).toContain('POINTER_E2E_PASS');
       const headless = process.platform==='linux' && result.stderr.includes("Couldn't find per display information");
       expect(result.code === 0 || headless,result.stderr).toBe(true);

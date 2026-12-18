@@ -89,6 +89,7 @@ function registerVersionHandler(transport: ReturnType<typeof createTransport>) {
       'recording:start': { parseArgs: notUsedHere, handle: notUsedHere },
       'recording:arm': { parseArgs: notUsedHere, handle: notUsedHere },
       'recording:shortcuts': { parseArgs: notUsedHere, handle: notUsedHere },
+      'recording:overlayDrag': { parseArgs: notUsedHere, handle: () => undefined },
       'recording:command': { parseArgs: notUsedHere, handle: notUsedHere },
       'project:update': { parseArgs: notUsedHere, handle: () => ({ ok: true }) },
       'project:flush': { parseArgs: notUsedHere, handle: () => ({ ok: true }) },

@@ -213,3 +213,18 @@
   .rec-dock__utility { gap: 2px; }
   .rec-live { flex-wrap: wrap; height: auto; }
 }
+
+/* In-recording native window only. No form control is used as a drag affordance. */
+.recording-controls--overlay { touch-action:none; user-select:none; cursor:grab; }
+.recording-controls--overlay[data-dragging='true'],
+.recording-controls--overlay[data-dragging='true'] * { cursor:grabbing; }
+.recording-controls--overlay .rec-live__clock {
+  flex: 1 1 auto; padding-inline: 9px; border-color: transparent; background: transparent;
+}
+.recording-controls--overlay .rec-live__clock:hover { border-color:var(--line); background:var(--mat); }
+.recording-controls--overlay .rec-live__grip {
+  width:12px; height:19px; flex:none; margin-inline-end:2px; color:var(--fg-2);
+  background:radial-gradient(circle,currentColor 1px,transparent 1.2px) 0 0 / 4px 5px;
+}
+.recording-controls--overlay .rec-live:has(.rec-live__grip) { padding-inline:10px; }
+.recording-controls--overlay button { touch-action:manipulation; }

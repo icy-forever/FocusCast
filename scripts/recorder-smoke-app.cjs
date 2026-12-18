@@ -34,6 +34,7 @@ let adapter;
 let openReal;
 let recent = {};
 const fullChain=process.env.FOCUSCAST_INTEGRATED_CHAIN === '1';
+const overlayAudit=process.env.FC_AUDIT_OVERLAY === '1';
 if(fullChain){
   app.getAppPath=()=>root;
   dialog.showOpenDialog=async()=>({canceled:false,filePaths:[adapter.metrics().folder]});
@@ -48,6 +49,9 @@ ipcMain.handle = (channel, handler) => {
   if (channel === 'capture:listSources') return rawHandle(channel, () => sources);
   if (channel === 'capture:pickRegion') return rawHandle(channel, () => null); // deterministic canceled region
   if (channel === 'av:openPrivacySettings') return rawHandle(channel, () => undefined); // never launch platform settings
+  if (channel === 'recording:overlayDrag') return rawHandle(channel, (event, phase) => {
+    if (!adapter.overlay.drag(event.sender.id,phase)) throw Error('Synthetic overlay sender refused');
+  });
   if (channel.startsWith('recording:')) return rawHandle(channel, async (event, ...args) => {
     const definition = adapter.handlers[channel];
     const status = await definition.handle(event, ...definition.parseArgs(args));
@@ -260,8 +264,50 @@ app.once('browser-window-created', (_event, main) => {
         console.log('RECORDER_FIXTURE_OVERLAY_VIEWPORT', overlay.getContentSize(), count);
       }
       await within(floating)('!!document.querySelector(".rec-live [aria-label=添加人工标记]")');
+      const overlayFacts={};
+      const oldBounds=overlay.getBounds();
+      const clockPoint=await floating.executeJavaScript(`(()=>{const b=document.querySelector('.rec-live__clock').getBoundingClientRect();
+        return [Math.round(b.x+14),Math.round(b.y+b.height/2)];})()`);
+      const originalPoint = [oldBounds.x+clockPoint[0],oldBounds.y+clockPoint[1]];
+      const addMarkThroughOverlay=async ()=>{
+        if(overlayAudit) {
+          const xy=await floating.executeJavaScript(`(()=>{const r=document.querySelector('[aria-label=添加人工标记]').getBoundingClientRect();return [Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)]})()`);
+          const r=overlay.getBounds();
+          adapter.input('mousedown',r.x+xy[0],r.y+xy[1]);
+          await press(floating,'[aria-label=添加人工标记]');
+          adapter.input('mouseup',r.x+xy[0],r.y+xy[1]);
+        } else await press(floating,'[aria-label=添加人工标记]');
+      };
+      if(overlayAudit) {
+        const waitFor=async (f)=>{for(let i=0;i<60&&!f();i++)await wait(35);assert.ok(f(),'drag state/position did not settle');};
+        const cdp=floating.debugger;
+        cdp.attach('1.3');
+        const motion=(type,x,y)=>cdp.sendCommand('Input.dispatchMouseEvent',{
+          type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,
+        });
+        const originalFocus=main.isFocused();
+        adapter.setMouse(...originalPoint);
+        adapter.input('mousedown',...originalPoint);
+        await motion('mousePressed',...clockPoint);
+        await waitFor(()=>adapter.overlay.dragging);
+        adapter.setMouse(originalPoint[0]+65,originalPoint[1]+103);
+        adapter.input('mousemove',originalPoint[0]+65,originalPoint[1]+103);
+        await motion('mouseMoved',clockPoint[0]+45,clockPoint[1]+10);
+        await waitFor(()=>overlay.getBounds().y>=oldBounds.y+90);
+        adapter.input('mouseup',originalPoint[0]+65,originalPoint[1]+120);
+        await motion('mouseReleased',590,49); // over a different button: capture must suppress an accidental stop
+        await waitFor(()=>!adapter.overlay.dragging);
+        cdp.detach();
+        const moved=overlay.getBounds();
+        assert.equal(moved.x,oldBounds.x+65); assert.equal(moved.y,oldBounds.y+103);
+        assert.equal((await state(contents)).phase,'recording');
+        assert.equal(main.isFocused(),originalFocus);
+        Object.assign(overlayFacts,{ before:oldBounds, moved, focusUnchanged:true, noAccidentalStop:true });
+        // Main window is not entitled to move the floating window using the typed channel.
+        assert.equal(await evaluate("window.api.invoke('recording:overlayDrag','begin').then(()=>false,()=>true)"),true);
+      }
       adapter.advance(328);
-      await press(floating, '[aria-label=添加人工标记]');
+      await addMarkThroughOverlay();
       await ready('document.querySelector("[aria-label=人工标记数量]")?.textContent==="01"');
       await screenshot(floating, 'recorder-floating-active');
       await press(floating, '.rec-live button', '暂停');
@@ -275,6 +321,11 @@ app.once('browser-window-created', (_event, main) => {
       await screenshot(floating, 'recorder-floating-paused');
       await press(floating, '.rec-live button', '继续');
       await ready('document.querySelector(".rec-live")?.dataset.paused==="false"');
+      if(overlayAudit) {
+        assert.deepEqual(overlay.getBounds(),overlayFacts.moved);
+        adapter.input('mousedown',...originalPoint);
+        adapter.input('mouseup',...originalPoint);
+      }
       adapter.advance(2707);
       adapter.trigger('Ctrl+Alt+Shift+M');
       await ready('document.querySelector("[aria-label=人工标记数量]")?.textContent==="02"');
@@ -310,6 +361,19 @@ app.once('browser-window-created', (_event, main) => {
       await ready('!!document.querySelector(".project-preview canvas[data-source-time]")');
       const saved = JSON.parse(await readFile(join(metrics.folder, 'project.json'), 'utf8'));
       assert.deepEqual(saved.manualMarkers, journal);
+      if(overlayAudit) {
+        const eventRows=(await readFile(join(metrics.folder,'events.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);
+        const motions=eventRows.filter(e=>e.type==='move');
+        const clicks=eventRows.filter(e=>e.type==='down'||e.type==='up');
+        assert.equal(clicks.length,2,JSON.stringify(clicks));
+        assert.equal(motions.length,1,JSON.stringify(motions));
+        assert.deepEqual(clicks.map(e=>e.type),['down','up']);
+        assert.equal(saved.zoomSegments.length,1);
+        assert.equal(saved.zoomSegments[0].origin,'auto');
+        Object.assign(overlayFacts,{ fileMoves:motions.length,fileButtons:clicks.length,automaticSegments:saved.zoomSegments.length,
+          markerOnceForFirstClick:journal.filter(m=>m.t===.328).length,totalManualMarkers:journal.length,pausedPositionPreserved:true });
+        if(screenshotRoot) await writeFile(join(screenshotRoot,'floating-drag.json'),JSON.stringify(overlayFacts,null,2)+'\n');
+      }
       assert.equal(adapter.metrics().started, 2, 'save retry must not recapture');
       assert.equal(adapter.metrics().stopped, 2);
       await screenshot(contents, 'recorder-saved-studio');

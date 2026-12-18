@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import type { PrivacySettingsKind } from '../../shared/avCapture';
 import type { ProjectOpenSuccess } from '../../shared/project';
 import { DEFAULT_RECORDING_SHORTCUTS, type RecordingCommand, type RecordingRequest, type RecordingShortcuts, type RecordingStatus } from '../../shared/recording';
@@ -104,7 +104,8 @@ function Controls({ status, command, overlay = false }: {
   const paused = phase === 'paused';
   return (
     <div className="rec-live" data-paused={paused} role="group" aria-label="录制中控制台">
-      <div className="rec-live__clock">
+      <div className="rec-live__clock" title={overlay ? '拖动握柄、时钟或留白可移动浮窗' : undefined}>
+        {overlay && <i className="rec-live__grip" aria-hidden="true" />}
         {paused ? <Icon name="pause" /> : <span className="rec-signal" aria-hidden="true" />}
         <strong role="status" className="rec-live__state">{paused ? '已暂停' : '录制中'}</strong>
         <output aria-label="录制时长" className="rec-time" aria-live="off">{clock(status.duration)}</output>
@@ -121,10 +122,50 @@ function Controls({ status, command, overlay = false }: {
   );
 }
 
+/** Keep pointer capture on the non-button rail even when the window moves under the pointer. */
+function useFloatingDrag() {
+  const pointer = useRef<number | undefined>(undefined);
+  const frame = useRef<number | undefined>(undefined);
+  const [moving, setMoving] = useState(false);
+  const send = (phase: 'begin' | 'move' | 'end') => { void window.api.invoke('recording:overlayDrag',phase).catch(() => undefined); };
+  const end = (id: number) => {
+    if (pointer.current !== id) return;
+    pointer.current = undefined;
+    if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+    frame.current = undefined;
+    setMoving(false);
+    send('end');
+  };
+  useEffect(() => () => {
+    if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+    if (pointer.current !== undefined) send('end');
+  }, []);
+  return {
+    'data-dragging': moving,
+    onPointerDown(event: PointerEvent<HTMLElement>) {
+      if (event.button !== 0 || pointer.current !== undefined || (event.target as Element).closest('button, a, input, select, [role=button]')) return;
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      pointer.current = event.pointerId;
+      setMoving(true);
+      send('begin');
+    },
+    onPointerMove(event: PointerEvent<HTMLElement>) {
+      if (pointer.current !== event.pointerId || frame.current !== undefined) return;
+      if (event.pointerType === 'mouse' && !(event.buttons & 1)) { end(event.pointerId); return; }
+      frame.current = requestAnimationFrame(() => { frame.current = undefined; if (pointer.current !== undefined) send('move'); });
+    },
+    onPointerUp(event: PointerEvent<HTMLElement>) { end(event.pointerId); },
+    onPointerCancel(event: PointerEvent<HTMLElement>) { end(event.pointerId); },
+    onLostPointerCapture(event: PointerEvent<HTMLElement>) { end(event.pointerId); },
+  };
+}
+
 /** Separate native window; the real controller never assumes this window can be displayed. */
 export function RecordingControlsOverlay() {
   const { status, command, error } = useRecordingStatus();
-  return <main className="recording-controls recording-controls--overlay">
+  const drag = useFloatingDrag();
+  return <main className="recording-controls recording-controls--overlay" {...drag}>
     <Controls status={status} command={command} overlay />
     {error && <p role="alert" className="rec-overlay-error">{error}</p>}
   </main>;

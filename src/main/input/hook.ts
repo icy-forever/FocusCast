@@ -53,6 +53,7 @@ import type { RecordingClock } from '../recording/clock';
 import { createEventLogHeader, type EventLogCapture, type EventLogHeader } from './eventLog';
 import { createEventLogWriter, type EventLogWriter } from './eventLogWriter';
 import { keyCodeName } from './keycodes';
+import { createPointerOwnership, type OwnOverlayInput } from './pointerOwnership';
 
 export type InputHookCapture = EventLogCapture;
 
@@ -65,6 +66,7 @@ export interface InputHookOptions {
   readonly recordKeyboard: boolean;
   /** events.jsonl path. Must not exist yet. */
   readonly outPath: string;
+  readonly ownOverlay?: OwnOverlayInput;
   /** Called once if writing the log fails (e.g. disk full). The recording itself goes on. */
   readonly onError?: (error: Error) => void;
 }
@@ -208,6 +210,7 @@ let activeService: object | null = null;
 export function createInputHookService(options: InputHookOptions, deps: Partial<InputHookDeps> = {}): InputHookService {
   const d: InputHookDeps = { ...DEFAULT_DEPS, ...deps };
   const { clock, capture, dpiScale } = options;
+  const ownership = createPointerOwnership(options.ownOverlay);
 
   // Validate geometry up front; desktopToCapture / the tracker throw RangeError on bad input.
   let tracker: CaptureOriginTracker | null = null;
@@ -287,7 +290,7 @@ export function createInputHookService(options: InputHookOptions, deps: Partial<
     if (!rect || (windowRect && sameRect(rect, windowRect))) return;
     writeWindowRect(t, rect);
     // The cursor may be still while the window moves; re-express it in the new window space.
-    if (lastRaw) writeMove(t, lastRaw);
+    if (lastRaw && ownership.move(lastRaw)) writeMove(t, lastRaw);
   };
 
   const handlers: HookHandlers = {
@@ -296,7 +299,8 @@ export function createInputHookService(options: InputHookOptions, deps: Partial<
       lastHookMouseHr = hr;
       const t = clock.toSourceTime(hr);
       if (t === null) return;
-      writeMove(t, { x: e.x, y: e.y });
+      const raw = { x: e.x, y: e.y };
+      if (ownership.move(raw)) writeMove(t, raw);
     },
     mousedown(e) {
       writeButton('down', e);
@@ -312,6 +316,7 @@ export function createInputHookService(options: InputHookOptions, deps: Partial<
       const delta = wheelDelta(e);
       if (!delta) return;
       const raw = { x: e.x, y: e.y };
+      if (!ownership.wheel(raw)) return;
       writeMove(t, raw);
       const p = toCapture(raw, t);
       emit({ t: roundTime(t), type: 'wheel', dx: delta.dx, dy: delta.dy, x: round6(p.x), y: round6(p.y), outside: p.outside });
@@ -340,8 +345,9 @@ export function createInputHookService(options: InputHookOptions, deps: Partial<
     lastHookMouseHr = hr;
     if (!button) return;
     const t = clock.toSourceTime(hr);
-    if (t === null) return;
     const raw = { x: e.x, y: e.y };
+    // Track release even during pause so a floating-control drag cannot leak into resumed media.
+    if (!ownership.button(type, button, raw, t !== null) || t === null) return;
     writeMove(t, raw);
     const p = toCapture(raw, t);
     emit({ t: roundTime(t), type, button, x: round6(p.x), y: round6(p.y), outside: p.outside });
@@ -352,7 +358,8 @@ export function createInputHookService(options: InputHookOptions, deps: Partial<
     const t = sourceNow();
     if (t === null) return;
     pollWindow(t);
-    writeShape(t);
+    const point = options.ownOverlay && d.getCursorPos();
+    if (!point || ownership.move(point)) writeShape(t);
   };
 
   const samplerTick = () => {
@@ -362,7 +369,7 @@ export function createInputHookService(options: InputHookOptions, deps: Partial<
     if (t === null) return;
     const pos = d.getCursorPos();
     if (!pos || (lastRaw && lastRaw.x === pos.x && lastRaw.y === pos.y)) return;
-    if (writeMove(t, pos)) polledMoveCount++;
+    if (ownership.move(pos) && writeMove(t, pos)) polledMoveCount++;
   };
 
   async function cleanupAfterFailedStart() {
@@ -397,7 +404,7 @@ export function createInputHookService(options: InputHookOptions, deps: Partial<
         }
         writeShape(t0);
         const pos = d.getCursorPos();
-        if (pos) writeMove(t0, pos);
+        if (pos && ownership.move(pos)) writeMove(t0, pos);
 
         stopHook = backend.start(handlers);
         timers.push(setInterval(pollTick, SHAPE_POLL_INTERVAL_MS), setInterval(samplerTick, SAMPLER_INTERVAL_MS));

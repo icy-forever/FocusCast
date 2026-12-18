@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Pointer } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Pointer } from 'react';
 import { createPortal } from 'react-dom';
 import { trimSourceAt, type TrimEdge } from '../../domain/videoTrim';
 import { splitVideo, videoClips, type VideoClip } from '../../domain/videoClips';
@@ -17,6 +17,7 @@ import type { StudioTool } from './studioTools';
 import { followScroll, groupMarks, visibleMarks } from './timelineNavigators';
 import { ClockMarker } from './ClockMarker';
 import { useEditorTime, type EditorClock } from './editorClock';
+import { StudioGlyph, TimelineZoom } from './TimelineZoom';
 import './TimelineEditor.css';
 
 export interface TimelineProps {
@@ -88,6 +89,7 @@ export function TimelineEditor(p: TimelineProps) {
   const [spanEnd, setSpanEnd] = useState<number>();
   const [speed, setSpeed] = useState(2);
   const [zoom, setZoom] = useState(1);
+  const [rangeOpen,setRangeOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const drag = useRef<Drag | undefined>(undefined);
   const trimDrag = useRef<{ edge: TrimEdge; x: number; from: number; px: number; next?: number } | null>(null);
@@ -103,6 +105,12 @@ export function TimelineEditor(p: TimelineProps) {
   const timelineMarks = useMemo(() => visibleMarks(markers ?? [], p.time), [markers, p.time]);
   const groups = useMemo(() => groupMarks(timelineMarks,total,axisWidth),[timelineMarks,total,axisWidth]);
   const openedGroup = groups.find((group) => group[0]?.id === openedMarks);
+  useLayoutEffect(() => {
+    // Shrinking 1024× to 1× can clamp scrollLeft during layout. That is not user intent
+    // to detach from the playhead. Read the settled scroll before its queued event.
+    previousScroll.current=viewport.current?.scrollLeft ?? 0;
+    expectedScroll.current=null;
+  }, [zoom]);
   useEffect(() => {
     const scroll = viewport.current, axis = lane.current;
     if (!scroll || !axis) return;
@@ -302,16 +310,17 @@ export function TimelineEditor(p: TimelineProps) {
         <button type="button" onClick={regen}>重生成自动缩放</button>
         <button type="button" onClick={split} disabled={!total}>在播放头分割视频</button>
         <button type="button" onClick={deleteSelected} disabled={selection.length === 0 && !speedId && (!currentClip || clips.length < 2)}>删除选中项</button>
-        <label className="timeline__zoom">时间轴缩放 <select aria-label="时间轴缩放" value={zoom} onChange={(e) => {
-          expectedScroll.current = null; setFollowing(true); setZoom(Number(e.currentTarget.value));
-        }}>
-          {[1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024].map((factor) => <option key={factor} value={factor}>{factor}×</option>)}
-        </select></label>
-        <button type="button" aria-pressed={following} onClick={() => setFollowing(!following)}>{following ? '跟随播放头' : '找回播放头'}</button>
-        <button className="timeline__range-toggle" type="button" onClick={(e) => {
+        <TimelineZoom zoom={zoom} onChange={(factor) => {
+          expectedScroll.current = null; setFollowing(true); setZoom(factor);
+        }} />
+        <button type="button" className="timeline__follow" role="switch" aria-label="跟随播放头" aria-checked={following}
+          title={following ? '暂停自动跟随' : '找回播放头并自动跟随'} onClick={() => setFollowing((enabled)=>!enabled)}>
+          <i className="studio-switch" aria-hidden="true" />跟随播放头
+        </button>
+        <button className="timeline__range-toggle" type="button" aria-expanded={rangeOpen} onClick={(e) => {
           const sheet=e.currentTarget.closest('section')?.querySelector('details.timeline__range-sheet');
           if(sheet instanceof HTMLDetailsElement) sheet.open=!sheet.open;
-        }}>修剪</button>
+        }}><StudioGlyph name="scissors" />修剪<StudioGlyph name="chevron" /></button>
       </header>
       <div className="timeline__scroll" ref={viewport} data-following={following} onScroll={(e) => {
         const pos = e.currentTarget.scrollLeft;
@@ -423,7 +432,7 @@ export function TimelineEditor(p: TimelineProps) {
           onClick={() => { p.onSeek(mark.output); setOpenedMarks(undefined); }}>{mark.label} · {fmt(mark.output)}</button>)}
         <button type="button" onClick={() => setOpenedMarks(undefined)}>关闭标记列表</button>
       </div>}
-      <details className="timeline__range-sheet">
+      <details className="timeline__range-sheet" onToggle={(e)=>setRangeOpen(e.currentTarget.open)}>
         <summary title="区间选择、剪切、变速与修剪">区间与修剪</summary>
       <div className="timeline__actions timeline__range-tools">
         <button type="button" onClick={() => setSpanStart(p.clock.get())}>区间起点 {spanStart !== undefined ? fmt(spanStart) : ''}</button>

@@ -169,8 +169,8 @@ export interface ProjectStore {
   update(projectId: string, project: ProjectModel): ProjectSaveResult;
   /** Writes pending changes now. */
   flush(projectId: string): Promise<ProjectSaveResult>;
-  /** Writes pending changes of every open project; failures go to `onSaveError`. */
-  flushAll(): Promise<void>;
+  /** Writes pending changes of every open project; false if any write failed. */
+  flushAll(): Promise<boolean>;
   /**
    * Flushes and forgets the project. When the final write fails the project stays open and the
    * failure is returned, so unsaved edits are not dropped silently.
@@ -754,8 +754,8 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
     },
 
     async flushAll() {
-      // Failures were already reported to onSaveError by the scheduler.
-      await Promise.all([...entries.values()].map((entry) => flushEntry(entry)));
+      const writes = await Promise.all([...entries.values()].map((entry) => flushEntry(entry)));
+      return writes.every((write) => write.ok);
     },
 
     async close(projectId) {

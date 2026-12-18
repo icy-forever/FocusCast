@@ -1,0 +1,80 @@
+{
+  "before": {
+    "initial": 3.437,
+    "steps": [
+      {
+        "phase": "blocked-home",
+        "disk": 3.437,
+        "destroyed": false
+      },
+      {
+        "phase": "window-closed",
+        "disk": 3.437,
+        "destroyed": true
+      },
+      {
+        "phase": "will-quit",
+        "disk": 3.437,
+        "destroyed": true
+      },
+      {
+        "phase": "quit",
+        "disk": 3.437,
+        "destroyed": true
+      }
+    ],
+    "visible": 3.537,
+    "retryVisible": true,
+    "homeBlocked": true
+  },
+  "after": {
+    "initial": 3.437,
+    "steps": [
+      {
+        "phase": "blocked-home",
+        "disk": 3.437,
+        "destroyed": false
+      },
+      {
+        "phase": "native-close-blocked",
+        "disk": 3.437,
+        "destroyed": false
+      },
+      {
+        "phase": "native-close-canceled",
+        "disk": 3.437,
+        "destroyed": false
+      },
+      {
+        "phase": "app-quit-blocked",
+        "disk": 3.437,
+        "destroyed": false
+      },
+      {
+        "phase": "retry-still-blocked",
+        "disk": 3.437,
+        "destroyed": false
+      },
+      {
+        "phase": "window-closed",
+        "disk": 3.537,
+        "destroyed": true
+      },
+      {
+        "phase": "will-quit",
+        "disk": 3.537,
+        "destroyed": true
+      },
+      {
+        "phase": "quit",
+        "disk": 3.537,
+        "destroyed": true
+      }
+    ],
+    "source": "synthetic, actual Electron Window.close/app.quit",
+    "visible": 3.537,
+    "homeBlocked": true,
+    "rejectedStillVisible": 3.537,
+    "reopen": 3.537
+  }
+}

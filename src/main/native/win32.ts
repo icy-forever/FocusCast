@@ -128,6 +128,15 @@ export function getCursorInfo(): CursorInfo | null {
   });
 }
 
+/** True only while the actual point hits this visible native window (or one of its children). */
+export function windowOwnsPhysicalPoint(hwnd: string, point: Point): boolean {
+  if (!Number.isInteger(point.x) || !Number.isInteger(point.y)) return false;
+  return callWithHwnd(hwnd, (api, handle) => withPerMonitorDpi(api, () => {
+    const hit = toHandle(api.WindowFromPoint(point));
+    return hit !== null && (hit === handle || toHandle(api.GetAncestor(hit, 2)) === handle); // GA_ROOT
+  })) === true;
+}
+
 /** Current cursor shape category (Requirement 4.4), or null when it cannot be determined. */
 export function getCursorShape(): CursorShape | null {
   return getCursorInfo()?.shape ?? null;
@@ -278,6 +287,8 @@ interface Win32Api {
   qpcFrequency?: bigint;
   GetCursorInfo(info: { cbSize: number; flags: number; hCursor: NativeHandle; ptScreenPos: Win32Point }): boolean;
   GetPhysicalCursorPos(p: Win32Point): boolean;
+  WindowFromPoint(p: Win32Point): NativeHandle;
+  GetAncestor(hwnd: Handle, flags: number): NativeHandle;
   GetClientRect(hwnd: Handle, r: Win32Rect): boolean;
   ClientToScreen(hwnd: Handle, p: Win32Point): boolean;
   IsWindow(hwnd: Handle): boolean;
@@ -371,6 +382,8 @@ function bind(): Win32Api {
     systemCursors,
     GetCursorInfo: fn(user32, 'GetCursorInfo', 'bool', [koffi.inout(koffi.pointer(CURSORINFO))]) as Win32Api['GetCursorInfo'],
     GetPhysicalCursorPos: fn(user32, 'GetPhysicalCursorPos', 'bool', [koffi.out(koffi.pointer(POINT))]) as Win32Api['GetPhysicalCursorPos'],
+    WindowFromPoint: fn(user32, 'WindowFromPoint', 'uintptr_t', [POINT]) as Win32Api['WindowFromPoint'],
+    GetAncestor: fn(user32, 'GetAncestor', 'uintptr_t', ['void *', 'uint32']) as Win32Api['GetAncestor'],
     GetClientRect: fn(user32, 'GetClientRect', 'bool', ['void *', koffi.out(koffi.pointer(RECT))]) as Win32Api['GetClientRect'],
     ClientToScreen: fn(user32, 'ClientToScreen', 'bool', ['void *', koffi.inout(koffi.pointer(POINT))]) as Win32Api['ClientToScreen'],
     IsWindow: fn(user32, 'IsWindow', 'bool', ['void *']) as Win32Api['IsWindow'],

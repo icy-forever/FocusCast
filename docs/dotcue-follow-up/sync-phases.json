@@ -1,0 +1,279 @@
+{
+  "sync-after-long": {
+    "source": "coded synthetic flash and tone per second",
+    "case": "long",
+    "timesAre": "abs(audio.currentTime - video.currentTime) sampled at compositor return, not hardware display/audio arrival",
+    "viewport": [
+      960,
+      600
+    ],
+    "dpr": 1,
+    "renderer": "Chromium",
+    "phases": {
+      "start": {
+        "ms": 1304.2,
+        "frames": 2,
+        "firstSampleMs": 637.1,
+        "decodedMediaStart": 300.7839,
+        "decodedMediaEnd": 300.8995,
+        "elementClocksMs": {
+          "n": 2,
+          "p50": 50.56,
+          "p95": 54.73,
+          "max": 54.73
+        },
+        "over40": 2
+      },
+      "seek": {
+        "ms": 1769.9,
+        "frames": 3,
+        "firstSampleMs": 1074.3,
+        "decodedMediaStart": 301.2406,
+        "decodedMediaEnd": 301.7053,
+        "elementClocksMs": {
+          "n": 2,
+          "p50": 2.88,
+          "p95": 13.15,
+          "max": 13.15
+        },
+        "over40": 0
+      },
+      "resume": {
+        "ms": 1234.5,
+        "frames": 3,
+        "firstSampleMs": 179.9,
+        "decodedMediaStart": 302.4689,
+        "decodedMediaEnd": 303.2314,
+        "elementClocksMs": {
+          "n": 3,
+          "p50": 11.85,
+          "p95": 48.05,
+          "max": 48.05
+        },
+        "over40": 1
+      },
+      "steady": {
+        "ms": 6299.9,
+        "frames": 23,
+        "firstSampleMs": 288.9,
+        "decodedMediaStart": 313.1166,
+        "decodedMediaEnd": 319.0223,
+        "elementClocksMs": {
+          "n": 23,
+          "p50": 28.09,
+          "p95": 70.85,
+          "max": 77.29
+        },
+        "over40": 8
+      }
+    },
+    "fixtureMarkersEncodedTogether": true
+  },
+  "sync-after-short": {
+    "source": "coded synthetic flash and tone per second",
+    "case": "short",
+    "timesAre": "abs(audio.currentTime - video.currentTime) sampled at compositor return, not hardware display/audio arrival",
+    "viewport": [
+      1440,
+      900
+    ],
+    "dpr": 1,
+    "renderer": "Chromium",
+    "phases": {
+      "start": {
+        "ms": 1171.8,
+        "frames": 2,
+        "firstSampleMs": 505.3,
+        "decodedMediaStart": 0.637,
+        "decodedMediaEnd": 0.7513,
+        "elementClocksMs": {
+          "n": 2,
+          "p50": 47.57,
+          "p95": 61.52,
+          "max": 61.52
+        },
+        "over40": 2
+      },
+      "seek": {
+        "ms": 2005.6,
+        "frames": 4,
+        "firstSampleMs": 1494.3,
+        "decodedMediaStart": 2.2405,
+        "decodedMediaEnd": 3.6617,
+        "elementClocksMs": {
+          "n": 2,
+          "p50": 36.55,
+          "p95": 39.09,
+          "max": 39.09
+        },
+        "over40": 0
+      },
+      "resume": {
+        "ms": 1219.8,
+        "frames": 3,
+        "firstSampleMs": 375.1,
+        "decodedMediaStart": 4.367,
+        "decodedMediaEnd": 5.0034,
+        "elementClocksMs": {
+          "n": 3,
+          "p50": 10.47,
+          "p95": 11.9,
+          "max": 11.9
+        },
+        "over40": 0
+      },
+      "steady": {
+        "ms": 1252.9,
+        "frames": 3,
+        "firstSampleMs": 460.3,
+        "decodedMediaStart": 5.3664,
+        "decodedMediaEnd": 6.4082,
+        "elementClocksMs": {
+          "n": 3,
+          "p50": 10.98,
+          "p95": 29.1,
+          "max": 29.1
+        },
+        "over40": 0
+      }
+    },
+    "fixtureMarkersEncodedTogether": true
+  },
+  "sync-before-long": {
+    "source": "coded synthetic flash and tone per second",
+    "case": "long",
+    "timesAre": "abs(audio.currentTime - video.currentTime) sampled at compositor return, not hardware display/audio arrival",
+    "viewport": [
+      960,
+      600
+    ],
+    "dpr": 1,
+    "renderer": "Chromium",
+    "phases": {
+      "start": {
+        "ms": 1729.1,
+        "frames": 3,
+        "firstSampleMs": 1080,
+        "decodedMediaStart": 300.8592,
+        "decodedMediaEnd": 301.9355,
+        "elementClocksMs": {
+          "n": 2,
+          "p50": 303.01,
+          "p95": 409.46,
+          "max": 409.46
+        },
+        "over40": 2
+      },
+      "seek": {
+        "ms": 1672.4,
+        "frames": 5,
+        "firstSampleMs": 785.2,
+        "decodedMediaStart": 301.2404,
+        "decodedMediaEnd": 302.7604,
+        "elementClocksMs": {
+          "n": 3,
+          "p50": 90.91,
+          "p95": 334.31,
+          "max": 334.31
+        },
+        "over40": 3
+      },
+      "resume": {
+        "ms": 1162.3,
+        "frames": 5,
+        "firstSampleMs": 364.7,
+        "decodedMediaStart": 302.8922,
+        "decodedMediaEnd": 303.8966,
+        "elementClocksMs": {
+          "n": 2,
+          "p50": 44.31,
+          "p95": 123.95,
+          "max": 123.95
+        },
+        "over40": 2
+      },
+      "steady": {
+        "ms": 6208.7,
+        "frames": 36,
+        "firstSampleMs": 204.8,
+        "decodedMediaStart": 313.6348,
+        "decodedMediaEnd": 319.6269,
+        "elementClocksMs": {
+          "n": 35,
+          "p50": 120.39,
+          "p95": 254.12,
+          "max": 277.61
+        },
+        "over40": 33
+      }
+    },
+    "fixtureMarkersEncodedTogether": true
+  },
+  "sync-before-short": {
+    "source": "coded synthetic flash and tone per second",
+    "case": "short",
+    "timesAre": "abs(audio.currentTime - video.currentTime) sampled at compositor return, not hardware display/audio arrival",
+    "viewport": [
+      1440,
+      900
+    ],
+    "dpr": 1,
+    "renderer": "Chromium",
+    "phases": {
+      "start": {
+        "ms": 1282.4,
+        "frames": 2,
+        "firstSampleMs": 1277.8,
+        "decodedMediaStart": 0.8142,
+        "decodedMediaEnd": 1.4905,
+        "elementClocksMs": {
+          "n": 1,
+          "p50": 226.5,
+          "p95": 226.5,
+          "max": 226.5
+        },
+        "over40": 1
+      },
+      "seek": {
+        "ms": 1938.2,
+        "frames": 3,
+        "firstSampleMs": 1452.8,
+        "decodedMediaStart": 2.2404,
+        "decodedMediaEnd": 3.541,
+        "elementClocksMs": {
+          "n": 1,
+          "p50": 102.28,
+          "p95": 102.28,
+          "max": 102.28
+        },
+        "over40": 1
+      },
+      "resume": {
+        "ms": 1142.3,
+        "frames": 2,
+        "firstSampleMs": null,
+        "decodedMediaStart": 3.8205,
+        "decodedMediaEnd": 4.6205,
+        "elementClocksMs": {
+          "n": 0
+        },
+        "over40": 0
+      },
+      "steady": {
+        "ms": 1408.8,
+        "frames": 4,
+        "firstSampleMs": 409.8,
+        "decodedMediaStart": 5.519,
+        "decodedMediaEnd": 6.514,
+        "elementClocksMs": {
+          "n": 4,
+          "p50": 262.29,
+          "p95": 434.18,
+          "max": 434.18
+        },
+        "over40": 4
+      }
+    },
+    "fixtureMarkersEncodedTogether": true
+  }
+}

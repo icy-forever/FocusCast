@@ -146,7 +146,7 @@ export function EditableNumber({ label, unit = '', value, reset, min, max, step,
       if (editing.current && !e.currentTarget.contains(e.relatedTarget)) endInput(false);
     }}>
       <label htmlFor={labelId} className="editable-number__label">{label}</label>
-      <div className="editable-number__rail" data-disabled={Boolean(disabled)}
+      <div className="editable-number__rail" data-disabled={Boolean(disabled)} title="拖动 · Shift 微调 · 双击输入 · 右键复位"
         onPointerDown={(e) => {
           if (e.button !== 0 || gesture.current || disabled) return;
           e.preventDefault();
@@ -190,7 +190,9 @@ export function EditableNumber({ label, unit = '', value, reset, min, max, step,
           }} />
         <button type="submit" aria-label="应用精确值">应用</button>
       </form> : <button type="button" className="editable-number__value" disabled={disabled} onClick={startInput}
-        aria-label={`输入${label}：${text(display)}`} onContextMenu={resetValue}>{text(display)}</button>}
+        aria-label={`输入${label}：${text(display)}`} title="点击输入精确值 · 右键复位" onContextMenu={resetValue}>
+          <span>{String(display).replace(/^-/,"−")}</span><small>{unit}</small>
+        </button>}
     </div>
     <small id={helpId} className="editable-number__help">
       {draft !== undefined ? '临时预览 · 松手保存，Esc 放弃'

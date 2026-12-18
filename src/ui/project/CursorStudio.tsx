@@ -88,6 +88,8 @@ function Numeric({ setting, style, disabled, commit, stage, register }: Common &
   </div>;
 }
 
+const INKS=['#F5F3EB','#C2C2B8','#807E75','#191510','#121315','#FF6838','#F9B651','#C5D797','#79BDD1','#DF97AB'] as const;
+
 type ColorKey = 'fill' | 'stroke' | 'leftColor' | 'rightColor';
 const COLORS: Record<ColorKey, string> = { fill: '填充色', stroke: '描边色', leftColor: '左键效果色', rightColor: '右键效果色' };
 function ColorField({ field, style, disabled, commit, stage, register }: Common & { field: ColorKey }) {
@@ -96,6 +98,8 @@ function ColorField({ field, style, disabled, commit, stage, register }: Common 
   const value = field === 'fill' || field === 'stroke'
     ? resolveCursorAppearance(style.cursor, 'arrow')[field] : style.clickEffect[field];
   const [draft, setDraft] = useState<string>();
+  const [palette,setPalette] = useState(false);
+  const swatch = useRef<HTMLButtonElement>(null);
   const draftRef = useRef<string | undefined>(undefined);
   const put = (v: string | undefined): PointerStylePatch => auto ? { cursor: { [field]: v } }
     : v === undefined ? {} : { clickEffect: { [field]: v } };
@@ -115,10 +119,12 @@ function ColorField({ field, style, disabled, commit, stage, register }: Common 
   const current = ColorSchema.safeParse((draft ?? value).trim());
   const valid = current.success;
   return <div className="cursor-studio__color" onBlur={(e) => {
-    if (!e.currentTarget.contains(e.relatedTarget)) cancel();
+    if (!e.currentTarget.contains(e.relatedTarget)) { cancel();setPalette(false); }
   }}>
     <label htmlFor={id}>{label}</label>
-    <span className="cursor-studio__swatch" style={{ background: current.success ? current.data : value }} aria-hidden="true" />
+    <button type="button" className="cursor-studio__swatch" style={{ background: current.success ? current.data : value }}
+      ref={swatch} disabled={disabled} aria-label={`选择${label}`} aria-expanded={palette}
+      onClick={()=>setPalette(!palette)} onKeyDown={(e)=>{if(e.key==='Escape'&&palette){e.stopPropagation();setPalette(false);}}} />
     <input id={id} type="text" inputMode="text" value={draft ?? value} maxLength={9} spellCheck={false}
       aria-invalid={!valid} disabled={disabled} onChange={(e) => update(e.currentTarget.value)}
       title="#RRGGBB 或 #RRGGBBAA，回车确认"
@@ -130,8 +136,13 @@ function ColorField({ field, style, disabled, commit, stage, register }: Common 
       }} />
     {draft !== undefined ? <button type="button" disabled={!valid || disabled} onClick={() => {
       if (current.success) { commit(put(current.data.toUpperCase())); cancel(); }
-    }}>应用</button> : auto && <button type="button" disabled={disabled || style.cursor[field] === undefined}
-      onClick={() => commit(put(undefined))}>随皮肤</button>}
+    }}>应用</button> : auto && style.cursor[field] !== undefined && <button type="button" className="cursor-studio__reset" disabled={disabled}
+      onClick={() => commit(put(undefined))}>复位</button>}
+    {palette && <div className="cursor-studio__palette" role="group" aria-label={`${label}色样`}
+      onKeyDown={(e)=>{if(e.key==='Escape'){e.stopPropagation();setPalette(false);swatch.current?.focus();}}}>
+      {INKS.map((ink)=><button type="button" key={ink} style={{ background:ink }} title={ink} aria-label={ink}
+        aria-pressed={ink===value.toUpperCase()} onClick={()=>{commit(put(ink));cancel();setPalette(false);swatch.current?.focus();}} />)}
+    </div>}
     {!valid && <small role="status">请输入 #RRGGBB 或 #RRGGBBAA。</small>}
   </div>;
 }
@@ -231,8 +242,8 @@ export function CursorStudio({ style, disabled, editorRef, onPreview, onCommit }
   return <section className="cursor-studio" aria-labelledby={titleId} data-live-look={Boolean(onPreview)}>
     <header className="cursor-studio__head">
       <div><p>CURSOR STUDIO</p><h2 id={titleId}>指针工作室</h2></div>
-      <button type="button" aria-pressed={!style.cursor.hidden} disabled={disabled}
-        onClick={() => commit({ cursor: { hidden: !style.cursor.hidden } })}>{style.cursor.hidden ? '已隐藏' : '显示中'}</button>
+      <button type="button" className="cursor-studio__visibility" role="switch" aria-label="显示指针" aria-checked={!style.cursor.hidden} disabled={disabled}
+        onClick={() => commit({ cursor: { hidden: !style.cursor.hidden } })}><i className="studio-switch" aria-hidden="true" />{style.cursor.hidden ? '已隐藏' : '显示中'}</button>
     </header>
     <CursorTrial style={appearance} />
     <div className="cursor-studio__skins" role="group" aria-label="指针皮肤">
@@ -240,20 +251,21 @@ export function CursorStudio({ style, disabled, editorRef, onPreview, onCommit }
         disabled={disabled} onClick={() => { cancel(); commit({ cursor: { style: id } }); }}>
         <SkinGlyph skin={id} style={appearance} /><span>{label}</span></button>)}
     </div>
-    <p className="cursor-studio__note">{SKIN_NAMES[chosen]}{current in LEGACY ? ' · 旧工程继续沿用，切换皮肤可撤销' : ''}
-      {'。'}{chosen === 'dot' || chosen === 'ring' ? '圆心定位，不区分系统形状。'
-        : '文本、手形、等待、缩放改用内置对应图形；不读取系统主题。'}</p>
+    <p className="cursor-studio__note" title="文本、手形、等待、缩放用内置图形，不读取系统主题。">
+      {current in LEGACY ? SKIN_NAMES[chosen] : '内置形状 · 不读取系统主题'}
+    </p>
     <Numeric {...common} setting={N.size} />
     <details className="cursor-studio__reveal">
       <summary>颜色、热点与旧版皮肤</summary>
+      <details className="cursor-studio__legacy-list"><summary>旧版皮肤</summary>
       <div className="cursor-studio__legacy" role="group" aria-label="旧版指针皮肤">
         {(['macos', 'windows'] as const).map((id) => <button type="button" key={id}
           aria-pressed={current === id} disabled={disabled} onClick={() => { cancel(); commit({ cursor: { style: id } }); }}>
           {LEGACY[id]}</button>)}
-      </div>
+      </div></details>
       <ColorField {...common} field="fill" /><ColorField {...common} field="stroke" />
       <Numeric {...common} setting={N.shadow} />
-      <small>热点选的是「图标上的哪一点命中」。改变它不会移动原始点击位置。</small>
+      <div className="cursor-studio__subline">热点偏移 <span title="更改图标的命中点，不移动原始点击位置" aria-label="更改图标的命中点，不移动原始点击位置">ⓘ</span></div>
       <Numeric {...common} setting={N.hotX} /><Numeric {...common} setting={N.hotY} />
     </details>
     <details className="cursor-studio__reveal">

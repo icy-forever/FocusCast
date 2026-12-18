@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultProject, type ProjectModel } from '../../domain/model';
 import type { MediaKey } from '../../shared/project';
 import { createProjectInvokeHandlers, type ProjectDialogs, type ProjectIpcStore } from './ipcHandlers';
-import { flushProjectsBeforeQuit } from './flushOnQuit';
 
 const ID = '3f2b8c1e-9a4d-4c6b-8e2f-1a2b3c4d5e6f';
 const PENDING = '9d7c6b5a-4f3e-4d2c-8b1a-0f9e8d7c6b5a';
@@ -153,44 +152,5 @@ describe('dialog channels', () => {
     await handlers['project:relinkMedia'].handle(null, PENDING, 'screen');
     expect(asked).toEqual([['file', 'screen', 'C:\\Projects\\Demo']]);
     expect(calls).toEqual([['relinkMedia', PENDING, 'screen', 'E:\\Backup\\screen.mov']]);
-  });
-});
-
-describe('flushProjectsBeforeQuit', () => {
-  it('holds the first quit until every project is flushed, then quits', async () => {
-    let listener: ((event: { preventDefault(): void }) => void) | undefined;
-    let quits = 0;
-    let prevented = 0;
-    let releaseFlush!: () => void;
-    const app = {
-      on: (_event: 'before-quit', l: (event: { preventDefault(): void }) => void) => {
-        listener = l;
-      },
-      quit: () => {
-        quits++;
-        listener?.({ preventDefault: () => prevented++ });
-      },
-    };
-    const flushed = new Promise<void>((resolve) => {
-      releaseFlush = resolve;
-    });
-    let flushCalls = 0;
-    flushProjectsBeforeQuit(app, {
-      flushAll: () => {
-        flushCalls++;
-        return flushed;
-      },
-    });
-
-    listener?.({ preventDefault: () => prevented++ });
-    listener?.({ preventDefault: () => prevented++ }); // second request while flushing
-    expect(prevented).toBe(2);
-    expect(flushCalls).toBe(1);
-    expect(quits).toBe(0);
-
-    releaseFlush();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(quits).toBe(1);
-    expect(prevented).toBe(2); // the final quit goes through
   });
 });

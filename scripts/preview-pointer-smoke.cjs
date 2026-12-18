@@ -9,6 +9,9 @@ const dir = process.env.FOCUSCAST_POINTER_WORK;
 if (!dir || !process.env.FOCUSCAST_POINTER_CASE || process.env.FOCUSCAST_INPUT_PROBE || process.env.FOCUSCAST_AV_PROBE)
   throw Error('Synthetic pointer harness only');
 const baseline = process.env.FOCUSCAST_POINTER_BASELINE === '1';
+const auditClose = process.env.FC_AUDIT_NATIVE_CLOSE === '1' && process.env.FOCUSCAST_POINTER_CASE === 'short';
+const auditReopen = process.env.FC_AUDIT_NATIVE_REOPEN === '1';
+const closeAudit = auditClose && !auditReopen ? require('./close-audit.cjs').installCloseAudit({ app, dialog, dir }) : undefined;
 const shouldExport = process.env.FOCUSCAST_POINTER_EXPORT === '1';
 const dimensions = process.env.FOCUSCAST_POINTER_SIZE.split(',').map(Number);
 const begun = Date.now();
@@ -232,7 +235,52 @@ app.on('browser-window-created', (_event, win) => {
           tiers:[...new Set(draws.map(d=>d.shortEdge))],
           mediaClockDriftMs:play?distribution(draws.map(d=>d.drift).filter(v=>v!==null)):{n:0} };
       }
+      if (auditClose || auditReopen) {
+        await studioTool('指针');
+        await watch(`Boolean(${get(input)})`);
+        if (auditReopen) {
+          assert.equal(out(),3.537);
+          assert.equal(await sliderValue(),3.537);
+          console.info('NATIVE_REOPEN_PASS 3.537');
+          process.exit(0);
+        }
+        await closeAudit({win,out,watch,readSlider:sliderValue,
+          saveCount:()=>saveCount,setRejectUpdate:()=>{failSave=true;},
+          focus:()=>e(`${get(input)}.focus()`),key,click,e});
+        return;
+      }
       const mid=process.env.FOCUSCAST_POINTER_CASE==='long' ? 300.24 : .24;
+      if(process.env.FC_AUDIT_SYNC_PHASES==='1') {
+        assert.ok(instrumented,'Run the copy-only performance instrumentation first');
+        await seek(mid);
+        const long=process.env.FOCUSCAST_POINTER_CASE==='long';
+        const phases={};
+        const phase=async (name,action,waitMs)=>{
+          const from=await epoch();
+          await action();
+          await sleep(waitMs);
+          const until=await epoch();
+          const window=await e(`fc22.draws.filter(d=>d.now>=${from}&&d.now<=${until})`);
+          const rendered=window.map(d=>d.drift).filter(v=>v!==null);
+          phases[name]={ms:round(until-from),frames:window.length,
+            firstSampleMs:window.find(d=>d.drift!==null) ? round(window.find(d=>d.drift!==null).now-from):null,
+            elementClocksMs:distribution(rendered),over40:rendered.filter(v=>v>40).length,
+            decodedMediaStart:window[0]?.mediaTime ?? null, decodedMediaEnd:window.at(-1)?.mediaTime ?? null};
+        };
+        await phase('start',atPlay,1100);
+        await phase('seek',()=>seek(long?301.24:2.24),1100);
+        await pause(); await sleep(220);
+        await phase('resume',atPlay,1100);
+        if(long) await sleep(9500); // steady spans start-up tails separately.
+        await phase('steady',async()=>{},long?6200:1250);
+        await pause();
+        const report={source:'coded synthetic flash and tone per second',case:process.env.FOCUSCAST_POINTER_CASE,
+          timesAre:'abs(audio.currentTime - video.currentTime) sampled at compositor return, not hardware display/audio arrival', ...info, phases};
+        await writeFile(join(dir,'sync-phases.json'),JSON.stringify(report,null,2));
+        console.log('SYNC_PHASES_PASS',JSON.stringify(report));
+        process.exit(0);
+      }
+
       await seek(mid);
       const idle=await performanceWindow(false);
       await atPlay();
@@ -531,6 +579,9 @@ app.on('browser-window-created', (_event, win) => {
             await e("document.querySelector('.export-panel').open=true");
             await click('保存导出…');
             await event('mouseReleased',bx+bw*.44,by);
+            const dialogDeadline = Date.now() + 10000;
+            while (!exportedNames[format] && Date.now() < dialogDeadline) await sleep(20);
+            assert.ok(exportedNames[format], 'No output file name received for ' + format);
             await watch(`document.querySelector('.export-panel').innerText.includes(${JSON.stringify('已导出 '+exportedNames[format])})`,45000);
             assert.equal(saveCount,beforeSave,'export must discard unconfirmed size');
             assert.equal(await sliderValue(),3.625);
