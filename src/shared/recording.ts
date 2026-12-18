@@ -15,7 +15,9 @@ export interface RecordingRequest {
   readonly av: AvCaptureConfig;
 }
 
-export type RecordingCommand = 'cancel' | 'pause' | 'resume' | 'stop' | 'restart' | 'discard' | 'clear';
+export type OverlayDragPhase = 'begin' | 'move' | 'end';
+
+export type RecordingCommand = 'cancel' | 'pause' | 'resume' | 'stop' | 'mark' | 'retry-save' | 'restart' | 'discard' | 'clear';
 export type RecordingPhase = 'idle' | 'countdown' | 'preparing' | 'recording' | 'paused' | 'stopping' | 'saved' | 'error';
 
 export interface RecordingStatus {
@@ -25,12 +27,23 @@ export interface RecordingStatus {
   readonly warnings: readonly string[];
   readonly permissions?: readonly PrivacySettingsKind[];
   readonly problem?: string;
+  readonly markerCount?: number;
+  /** Process-local generation; fast restart must open a fresh exclusion-checked overlay. */
+  readonly sessionId?: number;
+  readonly canRetrySave?: boolean;
   readonly project?: ProjectOpenSuccess;
 }
 
-export interface RecordingShortcuts { readonly record: string; readonly pause: string }
+export interface RecordingShortcuts {
+  readonly record: string;
+  readonly pause: string;
+  /** Undefined in older configs; an empty string opts out. */
+  readonly mark?: string;
+}
+export const DEFAULT_RECORDING_SHORTCUTS = { record: 'Ctrl+Shift+R', pause: 'Ctrl+Shift+P', mark: 'Ctrl+Alt+Shift+M' } as const;
 export interface ShortcutSettings {
   readonly shortcuts: RecordingShortcuts;
   readonly active: boolean;
+  readonly markActive?: boolean;
   readonly notice?: string;
 }

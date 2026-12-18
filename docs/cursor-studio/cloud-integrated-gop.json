@@ -1,0 +1,105 @@
+{
+  "viewport": [
+    960,
+    600
+  ],
+  "dpr": 1,
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "electron": "45.6.1",
+  "liveMain": true,
+  "stageDraftColor": true,
+  "stagePlayback": {
+    "pointerDrawCalls": 3,
+    "distinctMediaClockSamples": 3,
+    "actualMediaClockStart": 0.5606,
+    "actualMediaClockEnd": 1.4,
+    "pausedAtRelease": true
+  },
+  "phases": [
+    "移动",
+    "急停",
+    "按压",
+    "拖动",
+    "滚轮"
+  ],
+  "mouseGesture": {
+    "start": 3.437,
+    "draft": 2.037,
+    "updates": 1,
+    "undo": true,
+    "redo": true,
+    "cancelled": true,
+    "trialInputToDrawArraysReturnMs": {
+      "n": 12,
+      "p50": 501.9,
+      "p95": 1145.4,
+      "max": 1145.4
+    },
+    "assets0": {
+      "stageContext": 1,
+      "trialContext": 1,
+      "stageTextures": 2,
+      "trialTextures": 4,
+      "stageAudio": 0
+    },
+    "confirmAssets": {
+      "stageContext": 1,
+      "trialContext": 1,
+      "stageTextures": 2,
+      "trialTextures": 4,
+      "stageAudio": 0
+    }
+  },
+  "rasterHotspotChecks": [
+    {
+      "sourceTime": 0.5,
+      "sourcePixelError": 0.0091,
+      "visibleFillPixels": 7807
+    },
+    {
+      "sourceTime": 1.18,
+      "sourcePixelError": 0.0053,
+      "visibleFillPixels": 2519
+    }
+  ],
+  "clippedPointerCases": 2,
+  "equalPixelsAfterReopen": true,
+  "exportFrameHashes": {
+    "mp4": 3,
+    "gif": 3
+  },
+  "crossProjectPreset": true,
+  "presetJsonRoundtrip": true,
+  "trialExcluded": true,
+  "outbound": 0,
+  "rendererErrors": [],
+  "originalGop": true,
+  "decodedFrameVariants": [
+    {
+      "tone": "light",
+      "count": 19
+    },
+    {
+      "tone": "dark",
+      "count": 21
+    }
+  ],
+  "encoded": [
+    {
+      "format": "mp4",
+      "duration": 1.2,
+      "codec": "h264",
+      "sampleFrame": 12,
+      "fullDecode": true,
+      "sampledRgbMae": 1.359
+    },
+    {
+      "format": "gif",
+      "duration": 1.2,
+      "codec": "gif",
+      "sampleFrame": 6,
+      "fullDecode": true,
+      "sampledRgbMae": 0.341
+    }
+  ]
+}

@@ -1,0 +1,344 @@
+{
+  "before": [
+    {
+      "view": [
+        960,
+        600
+      ],
+      "dpr": 1,
+      "stage": [
+        45,
+        73,
+        915,
+        335
+      ],
+      "image": [
+        204.72222222222223,
+        800.2777777777778,
+        595.5555555555555,
+        335
+      ],
+      "panel": [
+        684,
+        48,
+        276,
+        396
+      ],
+      "overlapX": 116.27777777777783,
+      "overlapRatio": 0.1952425373134329,
+      "pick": "false",
+      "imageCenterHit": "canvas",
+      "imageRight95Hit": "inspector",
+      "clockHit": "inspector",
+      "fullscreenHit": "inspector"
+    },
+    {
+      "view": [
+        960,
+        600
+      ],
+      "dpr": 1,
+      "stage": [
+        45,
+        73,
+        915,
+        309.609375
+      ],
+      "image": [
+        227.29166666666669,
+        777.7083333333333,
+        550.4166666666666,
+        309.609375
+      ],
+      "panel": [
+        684,
+        48,
+        276,
+        396
+      ],
+      "overlapX": 93.70833333333326,
+      "overlapRatio": 0.17024981074943213,
+      "pick": "true",
+      "imageCenterHit": "canvas",
+      "imageRight95Hit": "inspector",
+      "clockHit": "inspector",
+      "fullscreenHit": "inspector"
+    }
+  ],
+  "after": {
+    "layout": [
+      {
+        "phase": "pick-960",
+        "view": [
+          960,
+          600
+        ],
+        "dpr": 1.5,
+        "area": [
+          549.2222222222222,
+          308.9375
+        ],
+        "hidden": 0,
+        "visible": 169675.34027777775,
+        "hit": true,
+        "sample": [
+          612,
+          227
+        ],
+        "time": {
+          "hit": true,
+          "xy": [
+            157,
+            426
+          ]
+        },
+        "fullscreen": {
+          "hit": true,
+          "xy": [
+            661,
+            426
+          ]
+        },
+        "play": {
+          "hit": true,
+          "xy": [
+            69,
+            426
+          ]
+        },
+        "panel": 0,
+        "tool": "镜头"
+      },
+      {
+        "phase": "pointer-960",
+        "view": [
+          960,
+          600
+        ],
+        "dpr": 1.5,
+        "area": [
+          594.3703884548611,
+          334.3333435058594
+        ],
+        "hidden": 0,
+        "visible": 198717.83925299015,
+        "hit": true,
+        "sample": [
+          632,
+          240
+        ],
+        "time": {
+          "hit": true,
+          "xy": [
+            157,
+            426
+          ]
+        },
+        "fullscreen": {
+          "hit": true,
+          "xy": [
+            661,
+            426
+          ]
+        },
+        "play": {
+          "hit": true,
+          "xy": [
+            69,
+            426
+          ]
+        },
+        "panel": 3.3333332538604736,
+        "tool": "指针"
+      },
+      {
+        "phase": "pointer-1077",
+        "view": [
+          1078,
+          650
+        ],
+        "dpr": 1.5,
+        "area": [
+          660.1481662326389,
+          371.3333435058594
+        ],
+        "hidden": 0,
+        "visible": 245135.02577642768,
+        "hit": true,
+        "sample": [
+          721,
+          259
+        ],
+        "time": {
+          "hit": true,
+          "xy": [
+            157,
+            463
+          ]
+        },
+        "fullscreen": {
+          "hit": true,
+          "xy": [
+            779,
+            463
+          ]
+        },
+        "play": {
+          "hit": true,
+          "xy": [
+            69,
+            463
+          ]
+        },
+        "panel": 3.3333332538604736,
+        "tool": "指针"
+      },
+      {
+        "phase": "pointer-1083",
+        "view": [
+          1084,
+          650
+        ],
+        "dpr": 1.5,
+        "area": [
+          654.8148328993055,
+          368.3333435058594
+        ],
+        "hidden": 0,
+        "visible": 241190.1367790318,
+        "hit": true,
+        "sample": [
+          724,
+          257
+        ],
+        "time": {
+          "hit": true,
+          "xy": [
+            162,
+            460
+          ]
+        },
+        "fullscreen": {
+          "hit": true,
+          "xy": [
+            785,
+            460
+          ]
+        },
+        "play": {
+          "hit": true,
+          "xy": [
+            74,
+            460
+          ]
+        },
+        "panel": 3.3333332538604736,
+        "tool": "指针"
+      },
+      {
+        "phase": "pointer-1440",
+        "view": [
+          1440,
+          900
+        ],
+        "dpr": 1.5,
+        "area": [
+          1064.2407769097222,
+          598.6354370117188
+        ],
+        "hidden": 0,
+        "visible": 637092.2425710426,
+        "hit": true,
+        "sample": [
+          1086,
+          372
+        ],
+        "time": {
+          "hit": true,
+          "xy": [
+            162,
+            690
+          ]
+        },
+        "fullscreen": {
+          "hit": true,
+          "xy": [
+            1141,
+            690
+          ]
+        },
+        "play": {
+          "hit": true,
+          "xy": [
+            74,
+            690
+          ]
+        },
+        "panel": 0,
+        "tool": "指针"
+      },
+      {
+        "phase": "pointer-960-control",
+        "view": [
+          960,
+          600
+        ],
+        "dpr": 1.5,
+        "area": [
+          594.3703884548611,
+          334.3333435058594
+        ],
+        "hidden": 0,
+        "visible": 198717.83925299015,
+        "hit": true,
+        "sample": [
+          632,
+          240
+        ],
+        "time": {
+          "hit": true,
+          "xy": [
+            157,
+            426
+          ]
+        },
+        "fullscreen": {
+          "hit": true,
+          "xy": [
+            661,
+            426
+          ]
+        },
+        "play": {
+          "hit": true,
+          "xy": [
+            69,
+            426
+          ]
+        },
+        "panel": 0,
+        "tool": "指针",
+        "fullscreenMode": "window-fill"
+      }
+    ],
+    "evidence": {
+      "recordedProject": true,
+      "denseClick": 8.584,
+      "toolRetained": true,
+      "focus": {
+        "x": 1,
+        "y": 0.49819369382387796
+      },
+      "nearEndAnchorErrorCssPx": 0,
+      "originalSize": 1.5,
+      "savedSize": 1.6,
+      "manualMarkers": 5,
+      "style": "dart",
+      "exported": [
+        "Dotcue.mp4",
+        "Dotcue.gif"
+      ],
+      "seconds": 0.85
+    }
+  }
+}

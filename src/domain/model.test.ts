@@ -85,7 +85,7 @@ describe('defaults', () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(deepEqual(result.project, p)).toBe(true);
     expect(p.formatVersion).toBe(CURRENT_FORMAT_VERSION);
-    expect(p.style).toEqual(createDefaultStyle());
+    expect(p.style).toEqual({ ...createDefaultStyle(), background: { type: 'solid', color: '#262421' } });
   });
 
   it('DEFAULT_STYLE satisfies every bound and keeps the chosen values', () => {

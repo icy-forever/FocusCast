@@ -4,6 +4,7 @@ import type { InputEvent } from '../domain/input/events';
 import { clampViewport, computeLayout, layoutInputFromProject, type Layout } from '../domain/layout';
 import type { DeepReadonly, ProjectModel } from '../domain/model';
 import { buildPointerEffects } from '../domain/pointerEffects';
+import { framePointerStyle, type PointerStyle } from '../domain/pointerAppearance';
 import { annotationsAt, buildKeyTrack, buildWebcamTrack } from '../domain/overlays';
 import { createTimeMapper } from '../domain/timeMapper';
 import { deepClone } from '../domain/util/clone';
@@ -38,7 +39,10 @@ export function buildProjectScene(snapshot: DeepReadonly<ProjectModel>, events: 
   const webcamTrack = buildWebcamTrack(Boolean(project.media.webcam), project.layoutSegments, project.style.webcam);
   return {
     time, camera, cursor, pointer,
-    frameAt(sourceTime: number, shortEdge: number, quality: RenderQuality): FrameContext {
+    // Late-bound paint parameters never rebuild timelines, pointer/camera tracks or playback.
+    // Export omits this override and uses only the confirmed immutable snapshot. A number
+    // remains shorthand for size (task #22 and existing callers).
+    frameAt(sourceTime: number, shortEdge: number, quality: RenderQuality, paint?: number | PointerStyle): FrameContext {
       const base = atResolution(shortEdge);
       const view = camera.viewportAt(sourceTime);
       const webcam = webcamTrack(sourceTime, base.canvas.width, base.canvas.height, view.scale);
@@ -51,13 +55,14 @@ export function buildProjectScene(snapshot: DeepReadonly<ProjectModel>, events: 
           y: (base.canvas.height - old.h * ratio) / 2, w: old.w * ratio, h: old.h * ratio },
         cornerRadiusPx: base.cornerRadiusPx * ratio,
       };
-      const style = split === 0 ? project.style : { ...project.style, zoomMode: 'content' as const };
+      const baseStyle = framePointerStyle(project.style, paint);
+      const style = split === 0 ? baseStyle : { ...baseStyle, zoomMode: 'content' as const };
       return {
         layout, quality, style, crop: project.crop, sourceFrame: project.sourceFrame,
         viewport: clampViewport(view, layout, style.zoomMode),
         cameraVelocity: camera.velocityAt(sourceTime),
         playbackSpeed: time.speedAt(sourceTime),
-        pointer: pointer.at(sourceTime), annotations: annotationsAt(project.annotations, sourceTime),
+        pointer: pointer.at(sourceTime, baseStyle), annotations: annotationsAt(project.annotations, sourceTime),
         keys: keystroke(sourceTime), webcam,
       };
     },

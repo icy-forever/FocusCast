@@ -1,0 +1,272 @@
+{
+  "before": {
+    "after": false,
+    "info": [
+      {
+        "width": 1440,
+        "dpr": 1.5,
+        "skinLines": 2,
+        "shadow": {
+          "size": "12px",
+          "weight": "630",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "none",
+          "height": 17.39583396911621,
+          "text": "阴影"
+        },
+        "value": {
+          "size": "12px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 27.729167938232422,
+          "text": "18%"
+        },
+        "hex": {
+          "size": "11px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 29.28125,
+          "text": "#FF6838"
+        },
+        "hotspot": {
+          "size": "12px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 27.729167938232422,
+          "text": "-0.25 px"
+        },
+        "time": {
+          "size": "11px",
+          "weight": "400",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "none",
+          "height": 15.395833969116211,
+          "text": "0:05.20 / 0:12.00"
+        },
+        "trim": {
+          "size": "11px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 29.28125,
+          "text": "修剪"
+        },
+        "zoom": {
+          "size": "13.28px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 34,
+          "text": "1×2×4×8×16×32×64×128×256×512×1024×"
+        }
+      },
+      {
+        "width": 960,
+        "dpr": 1.5,
+        "skinLines": 2,
+        "shadow": {
+          "size": "12px",
+          "weight": "630",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "none",
+          "height": 17.39583396911621,
+          "text": "阴影"
+        },
+        "value": {
+          "size": "12px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 27.729167938232422,
+          "text": "18%"
+        },
+        "hex": {
+          "size": "11px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 29.28125,
+          "text": "#FF6838"
+        },
+        "hotspot": {
+          "size": "12px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 27.729167938232422,
+          "text": "-0.25 px"
+        },
+        "time": {
+          "size": "11px",
+          "weight": "400",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "none",
+          "height": 15.395833969116211,
+          "text": "0:05.20 / 0:12.00"
+        },
+        "trim": {
+          "size": "11px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 29.28125,
+          "text": "修剪"
+        },
+        "zoom": {
+          "size": "13.28px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 34,
+          "text": "1×2×4×8×16×32×64×128×256×512×1024×"
+        }
+      }
+    ]
+  },
+  "after": {
+    "after": true,
+    "info": [
+      {
+        "width": 1440,
+        "dpr": 1.5,
+        "skinLines": 1,
+        "shadow": {
+          "size": "13px",
+          "weight": "400",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "none",
+          "height": 18.84375,
+          "text": "阴影"
+        },
+        "value": {
+          "size": "14px",
+          "weight": "400",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "dashed",
+          "height": 26,
+          "text": "18%"
+        },
+        "hex": {
+          "size": "14px",
+          "weight": "400",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "dashed",
+          "height": 26,
+          "text": "#FF6838"
+        },
+        "hotspot": {
+          "size": "14px",
+          "weight": "400",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "dashed",
+          "height": 26,
+          "text": "−0.25 px"
+        },
+        "time": {
+          "size": "13px",
+          "weight": "400",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "none",
+          "height": 13,
+          "text": "0:05.20 / 0:12.00"
+        },
+        "trim": {
+          "size": "13px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 32.177085876464844,
+          "text": "修剪"
+        },
+        "zoom": {
+          "size": "13px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 32.177085876464844,
+          "text": "1×"
+        },
+        "verified": {
+          "swatchAndUndo": true,
+          "exactInputAndEsc": true,
+          "allZoomBands": true,
+          "keyboardLastBand": true,
+          "menuAvoidsInspector": true,
+          "followSwitch": true
+        }
+      },
+      {
+        "width": 960,
+        "dpr": 1.5,
+        "skinLines": 1,
+        "shadow": {
+          "size": "13px",
+          "weight": "400",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "none",
+          "height": 18.84375,
+          "text": "阴影"
+        },
+        "value": {
+          "size": "14px",
+          "weight": "400",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "dashed",
+          "height": 26,
+          "text": "18%"
+        },
+        "hex": {
+          "size": "14px",
+          "weight": "400",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "dashed",
+          "height": 26,
+          "text": "#FF6838"
+        },
+        "hotspot": {
+          "size": "14px",
+          "weight": "400",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "dashed",
+          "height": 26,
+          "text": "−0.25 px"
+        },
+        "time": {
+          "size": "13px",
+          "weight": "400",
+          "fill": "rgba(0, 0, 0, 0)",
+          "edge": "none",
+          "height": 13,
+          "text": "0:05.20 / 0:12.00"
+        },
+        "trim": {
+          "size": "13px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 32.177085876464844,
+          "text": "修剪"
+        },
+        "zoom": {
+          "size": "13px",
+          "weight": "400",
+          "fill": "rgb(38, 39, 36)",
+          "edge": "solid",
+          "height": 32.177085876464844,
+          "text": "1×"
+        },
+        "verified": {
+          "swatchAndUndo": true,
+          "exactInputAndEsc": true,
+          "allZoomBands": true,
+          "keyboardLastBand": true,
+          "menuAvoidsInspector": true,
+          "followSwitch": true
+        }
+      }
+    ]
+  }
+}

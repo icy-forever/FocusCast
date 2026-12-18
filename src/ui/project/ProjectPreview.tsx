@@ -1,15 +1,26 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject, type CSSProperties } from 'react';
+import type { EditorCloseGuard } from '../../shared/nativeClose';
+import type { NumberEditorHandle } from '../controls/EditableNumber';
+import { CursorStudio } from './CursorStudio';
+import { applyPointerStylePatch, pickPointerStyle, type PointerStyle, type PointerStylePatch } from '../../domain/pointerAppearance';
+import { deepEqual } from '../../domain/util/deepEqual';
+import { createConfirmedSaves } from './confirmedSaves';
+import { nextSceneSnapshot } from './editorSnapshots';
+import { createEditorClock, useEditorTime, type EditorClock } from './editorClock';
+import type { ExportOptions, ExportStatus } from '../../shared/export';
 import { BRAND } from '../../shared/brand';
 import { BrandLockup } from '../BrandLockup';
 import type { PrivacySettingsKind } from '../../shared/avCapture';
 import { PrivacyLinks } from '../record/RecordingControls';
 import { createHistory } from '../../domain/history';
 import { canvasToSource, clampViewport, sourceToCanvas, visibleSourceRect } from '../../domain/layout';
-import { parseProject, type ProjectModel } from '../../domain/model';
+import { parseProject, type ProjectModel, type Style, type ZoomSegment } from '../../domain/model';
 import { TimelineEditor } from './TimelineEditor';
+import { StudioGlyph } from './TimelineZoom';
 import { ExportPanel } from './ExportPanel';
 import { OverlayControls } from './OverlayControls';
 import { PresetPanel } from './PresetPanel';
+import { InspectorGrip, StudioRail, toolTitle, type StudioTool, type StudioUtility } from './studioTools';
 import { decodeBackground } from './backgroundAsset';
 import { createWebcamPreview } from './webcamPreview';
 import { createScreenTiming } from '../../domain/screenTiming';
@@ -24,6 +35,7 @@ import './ProjectPreview.css';
 interface Props {
   readonly opened: ProjectOpenSuccess;
   readonly onHome: () => void;
+  readonly nativeGuard: RefObject<EditorCloseGuard | null>;
   readonly notices?: readonly string[];
   readonly privacy?: readonly PrivacySettingsKind[];
 }
@@ -40,33 +52,52 @@ function stamp(total: number): string {
   return `${min}:${String(seconds).padStart(2, '0')}.${String(centis % 100).padStart(2, '0')}`;
 }
 
-export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props) {
+export function ProjectPreview({ opened, onHome, nativeGuard, notices, privacy = [] }: Props) {
   const [load, setLoad] = useState<LoadState>({ type: 'loading' });
   const [closeError, setCloseError] = useState('');
   const [closing, setClosing] = useState(false);
-  const history = useRef(createHistory(opened.project));
-  const [project, setProject] = useState(opened.project);
+  const [utility, setUtility] = useState<StudioUtility>();
+  const [history] = useState(() => createHistory(opened.project));
+  const confirmed = useRef(opened.project);
+  const [snapshots, setSnapshots] = useState({ project: opened.project, sceneInputs: opened.project });
+  const { project, sceneInputs } = snapshots;
   const [saveError, setSaveError] = useState('');
-  const pendingSave = useRef<Promise<void>>(Promise.resolve());
-  const unsaved = useRef(false);
-  const scene = useMemo(() => load.type === 'ready' ? buildProjectScene(project, load.source.events, load.source.keys) : null, [project, load]);
+  const [savePending, setSavePending] = useState(false);
+  const slider = useRef<NumberEditorHandle>(null);
+  const transaction = useRef(false);
+  const [locked, setLocked] = useState(false);
+  const [saves] = useState(() => createConfirmedSaves(async (snapshot: ProjectModel) => {
+    const result = await window.api.invoke('project:update', opened.projectId, snapshot);
+    return result.ok ? undefined : result.errors[0]?.message ?? '此次编辑尚未保存。';
+  }, async () => {
+    const result = await window.api.invoke('project:flush', opened.projectId);
+    return result.ok ? undefined : '工程尚未写入磁盘。确认目录可写后重试保存。';
+  }, (error) => { setSaveError(error); setSavePending(false); }));
+  useEffect(() => saves.cancelScheduled, [saves]);
+  const scene = useMemo(() => load.type === 'ready' ? buildProjectScene(sceneInputs, load.source.events, load.source.keys) : null, [sceneInputs, load]);
+  const readStyle = useCallback(() => confirmed.current.style, []);
 
   const push = (next: ProjectModel) => {
-    setProject(next);
-    unsaved.current = true;
-    pendingSave.current = pendingSave.current.then(async () => {
-      const result = await window.api.invoke('project:update', opened.projectId, next);
-      unsaved.current = !result.ok;
-      setSaveError(result.ok ? '' : result.errors[0]?.message ?? '此次编辑尚未保存。');
-    }).catch(() => { unsaved.current = true; setSaveError('此次编辑尚未保存。'); });
+    confirmed.current = next;
+    setSavePending(true);
+    setCloseError('');
+    setSnapshots((old) => ({ project: next, sceneInputs: nextSceneSnapshot(old.sceneInputs, next, true) }));
+    void saves.enqueue(next);
   };
   const edit = (next: ProjectModel) => {
+    if (transaction.current) return;
     const validated = parseProject(next);
     if (!validated.ok) { setSaveError(validated.errors[0]?.message ?? '编辑参数无效。'); return; }
-    if (history.current.commit(validated.project)) push(history.current.read());
+    if (history.commit(validated.project)) push(history.read());
+  };
+  const editPointer = (patch: PointerStylePatch) => {
+    const current = confirmed.current;
+    const style = applyPointerStylePatch(current.style,patch);
+    if (!deepEqual(style,current.style)) edit({ ...current, style });
   };
   const step = (action: 'undo' | 'redo') => {
-    if (history.current[action]()) push(history.current.read());
+    if (transaction.current || slider.current?.cancel()) return;
+    if (history[action]()) push(history.read());
   };
 
   useEffect(() => {
@@ -84,12 +115,52 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
     return () => { active = false; };
   }, [opened]);
 
-  const beforeExport = async (): Promise<boolean> => {
-    await pendingSave.current;
-    return !unsaved.current;
-  };
+  function beginTransaction(): boolean {
+    if (transaction.current) return false;
+    transaction.current = true;
+    slider.current?.cancel();
+    setLocked(true);
+    return true;
+  }
+  function endTransaction(): void {
+    transaction.current = false;
+    setLocked(false);
+  }
+  const nativeOwnsLock = useRef(false);
+  useLayoutEffect(() => {
+    nativeGuard.current = {
+      async prepare() {
+        if (!nativeOwnsLock.current && !beginTransaction()) return 'busy';
+        nativeOwnsLock.current = true;
+        // Retain and retry the renderer's own confirmed snapshot, not the possibly older
+        // main-process value. This also covers an update that was queued or rejected at IPC.
+        if (await saves.retry(confirmed.current)) return 'ready';
+        setCloseError('还有修改未保存，已保留在编辑台。');
+        return 'unsaved';
+      },
+      release() {
+        if (!nativeOwnsLock.current) return;
+        nativeOwnsLock.current = false;
+        endTransaction();
+      },
+    };
+    return () => { nativeGuard.current = null; };
+  }, [nativeGuard, saves]);
 
+  async function runExport(choice: ExportOptions): Promise<ExportStatus | null> {
+    if (!beginTransaction()) return null;
+    try {
+      if (!await saves.settled()) return null;
+      // The main process snapshots the saved project before showing its system save dialog.
+      return await window.api.invoke('export:start', opened.projectId, choice);
+    } finally { endTransaction(); }
+  }
+  async function retrySave(): Promise<void> {
+    if (!beginTransaction()) return;
+    try { if (await saves.retry(confirmed.current)) setCloseError(''); } finally { endTransaction(); }
+  }
   const close = async () => {
+    if (!beginTransaction()) return;
     setClosing(true);
     setCloseError('');
     try {
@@ -97,18 +168,18 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
       if (['preparing', 'rendering', 'encoding'].includes(exportState.phase)) {
         setCloseError('还有导出在运行，等完成或取消后再关闭工程。'); return;
       }
-      await pendingSave.current;
-      if (unsaved.current) {
-        const retry = await window.api.invoke('project:update', opened.projectId, history.current.read());
-        if (!retry.ok) { setCloseError('有编辑尚未保存，未关闭工程。'); return; }
-      }
+      if (!await saves.settled()) { setCloseError('有编辑尚未保存，未关闭工程。'); return; }
       const result = await window.api.invoke('project:close', opened.projectId);
       if (result.ok) onHome();
-      else setCloseError('暂时不能关闭。确认工程已保存后重试。');
+      else {
+        if (result.reason === 'write_failed') setSaveError('工程尚未写入磁盘。确认目录可写后重试保存。');
+        setCloseError('暂时不能关闭。确认工程已保存后重试。');
+      }
     } catch {
       setCloseError('关闭工程失败，请重试。');
     } finally {
       setClosing(false);
+      endTransaction();
     }
   };
 
@@ -120,41 +191,74 @@ export function ProjectPreview({ opened, onHome, notices, privacy = [] }: Props)
           <div className="bench-label">{BRAND.editorLabel}</div>
           <h1 title={opened.dir.split(/[\\/]/).filter(Boolean).at(-1)}>{opened.dir.split(/[\\/]/).filter(Boolean).at(-1) ?? '工程预览'}</h1>
         </div>
-        <button type="button" onClick={() => void close()} disabled={closing}>返回首页</button>
+        <div className="studio-header-actions">
+          <span className="studio-save-state" data-error={Boolean(saveError)} role="status">
+            {saveError ? '未保存' : savePending || locked ? '写盘中…' : '已保存'}
+          </span>
+          <button type="button" onClick={() => step('undo')} disabled={locked || !history.canUndo} title="Ctrl+Z">撤销</button>
+          <button type="button" onClick={() => step('redo')} disabled={locked || !history.canRedo} title="Ctrl+Shift+Z">重做</button>
+          <button type="button" aria-expanded={utility === 'presets'} aria-controls="studio-presets" disabled={locked}
+            onClick={() => setUtility(utility === 'presets' ? undefined : 'presets')}>预设</button>
+          <button type="button" onClick={() => void close()} disabled={closing || locked}>返回首页</button>
+          <button type="button" className="studio-header-export" aria-expanded={utility === 'export'} aria-controls="studio-export"
+            disabled={locked || !scene} onClick={() => setUtility(utility === 'export' ? undefined : 'export')}>导出</button>
+        </div>
       </header>
-      {(closeError || saveError) && <p role="alert" className="project-preview__notice project-preview__status">{closeError || saveError}</p>}
+      {(closeError || saveError) && <div className="project-preview__notice project-preview__status">
+        <span role="alert">{closeError || saveError}</span>
+        {saveError && <button type="button" onClick={() => void retrySave()} disabled={locked}>重试保存</button>}
+      </div>}
       <PrivacyLinks devices={privacy} />
       {notices?.map((notice, i) => <p key={i} role="status" className="project-preview__notice">{notice}</p>)}
       {load.type === 'loading' && <p role="status" className="project-preview__notice">正在准备视频和镜头轨迹…</p>}
       {load.type === 'error' && <p role="alert" className="project-preview__notice">{load.message}</p>}
-      {load.type === 'ready' && scene && <PreviewSurface project={project} source={load.source} scene={scene}
-        canUndo={history.current.canUndo} canRedo={history.current.canRedo} onEdit={edit}
-        onUndo={() => step('undo')} onRedo={() => step('redo')} projectId={opened.projectId} beforeExport={beforeExport} />}
+      {locked && <p className="project-preview__notice project-preview__status" role="status">正在确认工程保存，编辑暂不可用。</p>}
+      {load.type === 'ready' && scene && <fieldset className="project-preview__interaction" disabled={locked} inert={locked} aria-busy={locked} aria-label="编辑工作台">
+        <PreviewSurface project={project} sceneInputs={sceneInputs} source={load.source} scene={scene}
+        sliderRef={slider} locked={locked} readStyle={readStyle} onPointerStyle={editPointer}
+        utility={utility} onUtility={setUtility} onEdit={edit}
+        onUndo={() => step('undo')} onRedo={() => step('redo')} projectId={opened.projectId} runExport={runExport} />
+      </fieldset>}
     </main>
   );
 }
 
 interface SurfaceProps {
   readonly project: ProjectModel;
+  readonly sceneInputs: ProjectModel;
+  readonly sliderRef: RefObject<NumberEditorHandle | null>;
+  readonly locked: boolean;
+  readonly readStyle: () => Style;
+  readonly onPointerStyle: (patch: PointerStylePatch) => void;
   readonly onEdit: (next: ProjectModel) => void;
   readonly projectId: string;
-  readonly beforeExport: () => Promise<boolean>;
+  readonly runExport: (choice: ExportOptions) => Promise<ExportStatus | null>;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
-  readonly canUndo: boolean;
-  readonly canRedo: boolean;
+  readonly utility: StudioUtility;
+  readonly onUtility: (next: StudioUtility) => void;
   readonly source: ProjectPreviewSource;
   readonly scene: ProjectScene;
 }
 
-function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUndo, onRedo, projectId, beforeExport }: SurfaceProps) {
+function PreviewSurface({ project, sceneInputs, source, scene, utility, onUtility, onEdit, onUndo, onRedo,
+  projectId, runExport, readStyle, onPointerStyle, sliderRef, locked }: SurfaceProps) {
   const screen = useRef<HTMLVideoElement>(null);
   const secondary = useRef<HTMLVideoElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const transport = useRef<PreviewTransport | null>(null);
-  const [time, setTime] = useState(0);
-  const playhead = useRef(0);
+  const [clock] = useState(createEditorClock);
+  const draftAppearance = useRef<PointerStylePatch | undefined>(undefined);
+  const redrawEditor = useRef<(() => void) | undefined>(undefined);
+  const previewPointer = useCallback((patch: PointerStylePatch | undefined) => {
+    draftAppearance.current = patch;
+    redrawEditor.current?.();
+  }, []);
+  const readPointer = useCallback(() => {
+    return pickPointerStyle(applyPointerStylePatch(readStyle(),draftAppearance.current));
+  },[readStyle]);
+  useEffect(() => { redrawEditor.current?.(); }, [project.style.cursor,project.style.clickEffect]);
   const priorTime = useRef(scene.time);
   const [focus, setFocus] = useState<string | null>(null);
   const [focusDraft, setFocusDraft] = useState<{ x: number; y: number }>();
@@ -163,11 +267,31 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
   const [imageNotice, setImageNotice] = useState('');
   const latestProject = useRef(project); latestProject.current = project;
   const [playing, setPlaying] = useState(false);
+  const [fullView, setFullView] = useState<'native' | 'window'>();
+  const fullRequest = useRef(0);
+  useEffect(() => {
+    const changed = () => setFullView(document.fullscreenElement === surface.current ? 'native' : undefined);
+    document.addEventListener('fullscreenchange',changed);
+    return () => document.removeEventListener('fullscreenchange',changed);
+  }, []);
   const [quality, setQuality] = useState(1080);
   const [error, setError] = useState('');
+  const [tool, setTool] = useState<StudioTool>('camera');
+  const [panel, setPanel] = useState(() => !window.matchMedia('(max-width: 1080px)').matches);
+  const [panelWidth, setPanelWidth] = useState(276);
+  const [inspector, setInspector] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (utility) document.querySelector<HTMLElement>(`#studio-${utility} summary`)?.focus({preventScroll:true});
+  }, [utility]);
   const total = scene.time.totalOutput();
-  const mix = project.audio;
-  const imageRef = project.style.background.type === 'image' ? project.style.background.path : undefined;
+  const lensCurve = useMemo(() => Array.from({ length: 97 }, (_, i) => {
+    const t = scene.time.toSource(total * i / 96);
+    return scene.frameAt(t, 480, 'export').viewport.scale;
+  }), [scene, total]);
+  // These references come from the structural snapshot, not from cloning the cursor-size edit.
+  const mix = sceneInputs.audio;
+  const sound = sceneInputs.style.clickEffect.sound;
+  const imageRef = sceneInputs.style.background.type === 'image' ? sceneInputs.style.background.path : undefined;
 
   useEffect(() => {
     if (!screen.current || !canvas.current) return;
@@ -180,22 +304,35 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
         { url: source.audioSystem, volume: mix.systemVolume, muted: mix.systemMuted },
         { url: source.audioMic, volume: mix.micVolume, muted: mix.micMuted },
       ].flatMap(({ url, ...settings }) => url ? [{ url, ...settings }] : []),
-      project.style.clickEffect.sound, scene.pointer.clickedBetween);
-      const anchor = priorTime.current.toSource(playhead.current);
+      sound, scene.pointer.clickedBetween);
+      const anchor = priorTime.current.toSource(clock.get());
       const initialOutput = scene.time.toOutput(anchor) ?? scene.time.pieces().find((p) => p.sourceStart >= anchor)?.outputStart ?? scene.time.totalOutput();
       priorTime.current = scene.time;
       setPlaying(false);
+      setQuality(1080);
+      let disposed = false;
       let currentFrame: {t: number; q: number} | undefined;
+      let drawnPointer: PointerStyle | undefined;
+      let queuedFrame: number | undefined;
       const redraw = () => {
-        if (!currentFrame) return;
+        if (!currentFrame || disposed || video.seeking || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
         const { t, q } = currentFrame;
-        const ctx = scene.frameAt(t, q, 'export');
+        const pointer = readPointer();
+        const ctx = scene.frameAt(t, q, 'export', pointer);
         const picture = webcam?.at(t, !video.paused && !video.seeking, video.playbackRate) ?? null;
         compositor.render(video, ctx, picture);
+        drawnPointer = compositor.contextLost ? undefined : pointer;
         target.dataset['sourceTime'] = String(t);
         target.dataset['webcamReady'] = String(Boolean(picture));
       };
-      let disposed = false;
+      redrawEditor.current = () => {
+        if (queuedFrame !== undefined) return;
+        queuedFrame = requestAnimationFrame(() => {
+          queuedFrame = undefined;
+          // A decoder callback that already drew this value satisfies the live edit.
+          if (drawnPointer === undefined || !deepEqual(readPointer(),drawnPointer)) redraw();
+        });
+      };
       let imageBitmap: ImageBitmap | undefined;
       setImageNotice('');
       target.dataset['backgroundReady'] = 'false';
@@ -214,15 +351,18 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       video.addEventListener('waiting', pauseWebcam);
       const playback = createPreviewTransport({
         video, audio: mixEngine.tracks, sound: mixEngine.scheduler, time: scene.time,
-        timing: createScreenTiming(source.screenTiming), initialOutput,
+        timing: createScreenTiming(source.screenTiming), initialOutput, sourceFps: source.fps,
         draw: (t, q) => {
           currentFrame = { t, q }; redraw();
         },
-        onTime: (t) => { playhead.current = t; setTime(t); }, onPlayback: setPlaying, onError: setError, onQuality: setQuality,
+        onTime: clock.set, onPlayback: setPlaying, onError: setError, onQuality: setQuality,
       });
       transport.current = playback;
       dispose = () => {
-        disposed = true; imageBitmap?.close();
+        disposed = true;
+        if (queuedFrame !== undefined) cancelAnimationFrame(queuedFrame);
+        redrawEditor.current = undefined;
+        imageBitmap?.close();
         video.removeEventListener('pause', pauseWebcam); video.removeEventListener('waiting', pauseWebcam);
         webcam?.dispose(); playback.dispose(); mixEngine.dispose(); compositor.dispose();
       };
@@ -233,7 +373,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       transport.current = null;
       dispose?.();
     };
-  }, [scene, source, mix, projectId, imageRef, project.style.clickEffect.sound]);
+  }, [scene, source, mix, projectId, imageRef, sound, clock, readPointer]);
 
   function chooseBackground(): void {
     void window.api.invoke('project:chooseBackground', projectId).then((result) => {
@@ -245,29 +385,29 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
 
   const toggle = () => playing ? transport.current?.pause() : transport.current?.play();
   const fullscreen = async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await surface.current?.requestFullscreen();
-    } catch {
-      setError('当前窗口无法进入全屏。');
-    }
+    const request = ++fullRequest.current;
+    if (fullView === 'window') { setFullView(undefined); return; }
+    if (document.fullscreenElement) { await document.exitFullscreen().catch(() => undefined); return; }
+    const element=surface.current;
+    if (!element) return;
+    // Non-interactive display servers can leave the native promise unresolved.
+    const fallback = () => {
+      if (request===fullRequest.current && element.isConnected && !document.fullscreenElement) setFullView('window');
+    };
+    if (!document.fullscreenEnabled || !element.requestFullscreen) { fallback(); return; }
+    const deadline = window.setTimeout(fallback,500);
+    try { await element.requestFullscreen(); fallback(); }
+    catch { fallback(); }
+    finally { window.clearTimeout(deadline); }
   };
   const disabled = total === 0 || error.length > 0;
 
   const activeShot = project.zoomSegments.find((shot) => shot.id === focus);
   const picked = project.annotations.find((a) => a.id === annotationPick);
-  const ctx = (activeShot || picked || cameraPick) ? scene.frameAt(scene.time.toSource(time), quality, 'export') : undefined;
-  const box = activeShot && ctx ? (() => {
-    const view = clampViewport({ cx: focusDraft?.x ?? activeShot.focus?.x ?? 0.5, cy: focusDraft?.y ?? activeShot.focus?.y ?? 0.5, scale: activeShot.scale }, ctx.layout, ctx.style.zoomMode);
-    const rect = visibleSourceRect(view, ctx.layout, ctx.style.zoomMode);
-    const a = sourceToCanvas(rect, ctx.viewport, ctx.layout, ctx.style.zoomMode);
-    const b = sourceToCanvas({ x: rect.x + rect.w, y: rect.y + rect.h }, ctx.viewport, ctx.layout, ctx.style.zoomMode);
-    return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
-  })() : undefined;
-
   const norm = (v: number) => Math.min(1, Math.max(0, v));
   function coordinates(event: PointerEvent<HTMLCanvasElement>) {
-    if ((!activeShot && !picked && !cameraPick) || !ctx) return;
+    if (!activeShot && !picked && !cameraPick) return;
+    const ctx = scene.frameAt(scene.time.toSource(clock.get()), quality, 'export');
     const rect = event.currentTarget.getBoundingClientRect();
     const { width, height } = ctx.layout.canvas;
     const scale = Math.min(rect.width / width, rect.height / height);
@@ -310,16 +450,31 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
   }
 
   return (
-    <div className="project-preview__workspace">
-    <div className="project-preview__workbench" ref={surface}
+    <div className="project-preview__workspace" data-panel={panel} style={{ '--studio-inspector': `${panelWidth}px` } as CSSProperties}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') { setCameraPick(false); setAnnotationPick(null); setFocus(null); setFocusDraft(undefined); }
-        if (event.code === 'Space' && event.target === event.currentTarget && !disabled) {
+        const target = event.target;
+        const text = (target instanceof HTMLInputElement && target.type !== 'range') || target instanceof HTMLTextAreaElement ||
+          target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable);
+        if (!event.defaultPrevented && !text && (event.ctrlKey || event.metaKey) && ['z','y'].includes(event.key.toLowerCase())) {
+          event.preventDefault();
+          if (event.shiftKey || event.key.toLowerCase() === 'y') onRedo(); else onUndo();
+          return;
+        }
+        if (event.key === 'Escape') {
+          if (fullView === 'window') { setFullView(undefined); return; }
+          if (utility) { onUtility(undefined); return; }
+          setCameraPick(false); setAnnotationPick(null); setFocus(null); setFocusDraft(undefined);
+        }
+        if (event.code === 'Space' && event.target === surface.current && !disabled) {
           event.preventDefault();
           toggle();
         }
-      }}
-      tabIndex={0} aria-label="播放预览">
+      }}>
+    <StudioRail tool={tool} panel={panel} onPick={(next) => {
+      setPanel(next !== tool || !panel);
+      setTool(next);
+    }} />
+    <div className="project-preview__workbench" data-window-fill={fullView === 'window'} ref={surface} tabIndex={0} aria-label="播放预览">
       <div className="project-preview__monitor-bar">
         <span><i className="project-preview__monitor-dot" data-playing={playing} aria-hidden="true" />{playing ? '播放中' : '预览'}</span>
         <span>{project.style.aspect === 'original' ? '原始画幅' : project.style.aspect}</span>
@@ -346,9 +501,7 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
           }}
           onPointerCancel={() => setFocusDraft(undefined)}
           onPointerUp={(event) => { if (event.button === 0) pickFocus(event); }} />
-        {ctx && box && <svg className="project-preview__focus" viewBox={`0 0 ${ctx.layout.canvas.width} ${ctx.layout.canvas.height}`} aria-hidden="true">
-          <rect {...box} fill="none" stroke="var(--focus)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-        </svg>}
+        {activeShot && <FocusGuide shot={activeShot} focusDraft={focusDraft} clock={clock} scene={scene} quality={quality} />}
         <video className="project-preview__decoder" aria-hidden="true" preload="auto" crossOrigin="anonymous" src={source.screen} muted playsInline ref={screen} />
         {source.webcam && <video className="project-preview__decoder" aria-hidden="true" preload="auto" crossOrigin="anonymous" src={source.webcam} muted playsInline ref={secondary} />}
       </div>
@@ -362,31 +515,79 @@ function PreviewSurface({ project, source, scene, canUndo, canRedo, onEdit, onUn
       {total === 0 && <p role="status" className="project-preview__notice">所有素材均被剪切，暂无可播放的画面。</p>}
       {error && <p role="alert" className="project-preview__notice">{error}</p>}
       <div className="project-preview__transport">
-        <button type="button" className="project-preview__play" disabled={disabled} onClick={toggle}>{playing ? '暂停' : '播放'}</button>
-        <label className="project-preview__seek">
-          <span className="project-preview__sr">播放位置</span>
-          <input type="range" min={0} max={total} step="any" value={Math.min(time, total)}
-            disabled={disabled} aria-valuetext={stamp(time)}
-            onChange={(event) => transport.current?.seek(event.currentTarget.valueAsNumber)} />
-        </label>
-        <output className="project-preview__time">{stamp(time)} / {stamp(total)}</output>
+        <div className="project-preview__play-group">
+          <button type="button" className="project-preview__play" disabled={disabled} onClick={toggle} title={playing ? '暂停' : '播放'}>
+            <StudioGlyph name={playing ? 'pause' : 'play'} /><span className="project-preview__sr">{playing ? '暂停' : '播放'}</span>
+          </button>
+          <PlaybackTime clock={clock} total={total} />
+        </div>
+        <SeekControls clock={clock} total={total} disabled={disabled} seek={(t) => transport.current?.seek(t)} />
         <span className="project-preview__tier" aria-label="合成短边">{quality}px</span>
-        <button type="button" onClick={() => void fullscreen()}>全屏</button>
+        <button type="button" className="project-preview__full" onClick={() => void fullscreen()}
+          title={fullView ? '退出全屏' : '全屏'}><StudioGlyph name="full" /><span className="project-preview__sr">{fullView ? '退出全屏' : '全屏'}</span></button>
       </div>
     </div>
-    <TimelineEditor project={project} time={scene.time} fps={source.fps ?? 30} output={Math.min(time, total)} events={source.events}
+    <TimelineEditor project={project} time={scene.time} fps={source.fps ?? 30} clock={clock} events={source.events}
       systemWaveform={source.systemWaveform} micWaveform={source.micWaveform}
-      canUndo={canUndo} canRedo={canRedo} selectedFocus={focus} onFocus={(id) => { setFocusDraft(undefined); setFocus(id); if (id) canvas.current?.focus(); }} onSeek={(t) => transport.current?.seek(t)}
+      inspector={inspector} tool={tool} film={source.screen} playing={playing} lensCurve={lensCurve} selectedFocus={focus} onFocus={(id) => { setFocusDraft(undefined); setFocus(id); if (id) canvas.current?.focus({preventScroll:true}); }} onSeek={(t) => transport.current?.seek(t)}
       onBackground={chooseBackground} onPlay={toggle} onEdit={onEdit} onUndo={onUndo} onRedo={onRedo} />
-    <aside className="project-preview__inspector" aria-label="工程设置">
-      <div className="project-preview__inspector-heading"><strong>工程设置</strong><span className="bench-label">OUTPUT</span></div>
-      <ExportPanel projectId={projectId} duration={total} beforeStart={beforeExport} />
-      <PresetPanel project={project} onEdit={onEdit} />
-      <OverlayControls project={project} time={scene.time} output={Math.min(time, total)} hasCamera={Boolean(source.webcam)}
+    <aside className="project-preview__inspector" id="studio-inspector" aria-label="属性" hidden={!panel}>
+      <InspectorGrip size={panelWidth} onSize={setPanelWidth} />
+      <header className="project-preview__inspector-heading">
+        <strong>{tool === 'pointer' ? '指针工作室' : toolTitle(tool)}</strong><button type="button" aria-label="收起属性" onClick={() => setPanel(false)}>收起</button>
+      </header>
+      <div className="studio-inspector__body">
+        <section className="project-preview__live-edit" aria-label="实时指针" hidden={tool !== 'pointer'}>
+          <CursorStudio style={project.style} disabled={locked} editorRef={sliderRef}
+            onPreview={previewPointer} onCommit={onPointerStyle} />
+        </section>
+        <div ref={setInspector} />
+        <div hidden={tool !== 'overlay'}>
+      <OverlayControls project={project} time={scene.time} clock={clock} hasCamera={Boolean(source.webcam)}
       hasKeys={Boolean(source.keys)} onEdit={onEdit} onPick={(id) => { setCameraPick(false); setFocus(null); setAnnotationPick(id); surface.current?.focus(); }}
       onCameraPick={() => { setFocus(null); setAnnotationPick(null); setCameraPick(true); surface.current?.focus(); }}
       onSeek={(t) => transport.current?.seek(t)} />
+        </div>
+      </div>
     </aside>
+    <div className="studio-utilities">
+      <div id="studio-export" className="studio-utility" data-active={utility === 'export'}>
+        <ExportPanel duration={total} runExport={runExport} expanded={utility === 'export'} />
+      </div>
+      <div id="studio-presets" className="studio-utility" data-active={utility === 'presets'}>
+        <PresetPanel project={project} onEdit={onEdit} expanded={utility === 'presets'} />
+      </div>
+    </div>
     </div>
   );
+}
+
+function SeekControls({ clock, total, disabled, seek }: { clock: EditorClock; total: number;
+  disabled: boolean; seek: (time: number) => void }) {
+  const time = Math.min(useEditorTime(clock), total);
+  return <label className="project-preview__seek">
+      <span className="project-preview__sr">播放位置</span>
+      <input type="range" min={0} max={total} step="any" value={time} disabled={disabled}
+        aria-valuetext={stamp(time)} onChange={(event) => seek(event.currentTarget.valueAsNumber)} />
+    </label>;
+}
+
+function PlaybackTime({ clock,total }: { clock:EditorClock;total:number }) {
+  const time=Math.min(useEditorTime(clock),total);
+  return <output className="project-preview__time"><strong>{stamp(time)}</strong><span> / {stamp(total)}</span></output>;
+}
+
+function FocusGuide({ shot, focusDraft, clock, scene, quality }: { shot: ZoomSegment; focusDraft?: { x: number; y: number };
+  clock: EditorClock; scene: ProjectScene; quality: number }) {
+  const time = useEditorTime(clock);
+  const ctx = scene.frameAt(scene.time.toSource(time), quality, 'export');
+  const view = clampViewport({ cx: focusDraft?.x ?? shot.focus?.x ?? .5, cy: focusDraft?.y ?? shot.focus?.y ?? .5,
+    scale: shot.scale }, ctx.layout, ctx.style.zoomMode);
+  const rect = visibleSourceRect(view, ctx.layout, ctx.style.zoomMode);
+  const a = sourceToCanvas(rect, ctx.viewport, ctx.layout, ctx.style.zoomMode);
+  const b = sourceToCanvas({ x: rect.x + rect.w, y: rect.y + rect.h }, ctx.viewport, ctx.layout, ctx.style.zoomMode);
+  return <svg className="project-preview__focus" viewBox={`0 0 ${ctx.layout.canvas.width} ${ctx.layout.canvas.height}`} aria-hidden="true">
+    <rect x={a.x} y={a.y} width={b.x - a.x} height={b.y - a.y}
+      fill="none" stroke="var(--focus)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+  </svg>;
 }

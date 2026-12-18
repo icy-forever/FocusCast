@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import type { EditorCloseGuard } from '../shared/nativeClose';
+import { useEffect, useRef, useState } from 'react';
 import { BRAND } from '../shared/brand';
 import { BrandLockup } from './BrandLockup';
 import type { PrivacySettingsKind } from '../shared/avCapture';
@@ -7,7 +8,6 @@ import type { ProjectOpenSuccess } from '../shared/project';
 import { ProjectPreview } from './project/ProjectPreview';
 import { OpenProjectEntry } from './project/OpenProjectEntry';
 import { RecentProjects } from './project/RecentProjects';
-import { SourcePicker, type SourceSelection } from './record/SourcePicker';
 import { RecordingControls } from './record/RecordingControls';
 import './App.css';
 
@@ -109,8 +109,12 @@ function capabilitiesView(state: CapabilitiesState): {
 }
 
 export function App() {
+  const editorClose = useRef<EditorCloseGuard | null>(null);
+  useEffect(() => window.nativeClose.watch(
+    () => editorClose.current?.prepare() ?? Promise.resolve('ready'),
+    () => editorClose.current?.release(),
+  ), []);
   const [opened, setOpened] = useState<ProjectOpenSuccess | null>(null);
-  const [selected, setSelected] = useState<SourceSelection | null>(null);
   const [recording, setRecording] = useState(false);
   const [recordNotices, setRecordNotices] = useState<readonly string[]>([]);
   const [privacy, setPrivacy] = useState<readonly PrivacySettingsKind[]>([]);
@@ -118,7 +122,7 @@ export function App() {
   const capture = useCaptureCapabilities();
   const capabilities = capabilitiesView(capture);
   const captureReady = capture.status === 'ready' && (capture.capabilities.gfxcapture || capture.capabilities.ddagrab);
-  if (opened) return <ProjectPreview key={opened.projectId} opened={opened} notices={recordNotices} privacy={privacy} onHome={() => {
+  if (opened) return <ProjectPreview key={opened.projectId} opened={opened} nativeGuard={editorClose} notices={recordNotices} privacy={privacy} onHome={() => {
     setRecordNotices([]); setPrivacy([]);
     setOpened(null);
   }} />;
@@ -146,22 +150,18 @@ export function App() {
           <span className="bench-label" data-live={recording}>{recording ? '录制进行中' : '本地录制'}</span>
         </section>
         <div className="home__desk">
-          <section className="home__module home__source" aria-labelledby="desk-source">
-            <div className="home__module-label"><span className="bench-label">01</span><h2 id="desk-source">画面来源</h2></div>
-            <SourcePicker onSelectionChange={setSelected} />
-          </section>
-          <section className="home__module home__settings" aria-labelledby="desk-record">
-            <div className="home__module-label"><span className="bench-label">02</span><h2 id="desk-record">录制设置</h2></div>
-            <RecordingControls selection={selected} captureReady={captureReady} onBusy={setRecording}
-              onFinished={(project, notices, devices) => { setRecording(false); setRecordNotices(notices); setPrivacy(devices); setOpened(project); }} />
-          </section>
+          <RecordingControls captureReady={captureReady} onBusy={setRecording}
+            onFinished={(project, notices, devices) => { setRecording(false); setRecordNotices(notices); setPrivacy(devices); setOpened(project); }} />
         </div>
 
         {!recording && <RecentProjects onOpened={(project, notice) => { setRecordNotices(notice ? [notice] : []); setOpened(project); }} />}
         <footer className="home__footer">
-          <p className="home__caps" data-tone={capabilities.tone} title={capabilities.detail} role="status">
-            <span className="home__caps-dot" aria-hidden="true" /><span>{capabilities.label}</span>
-          </p>
+          <details className="home__diagnostics">
+            <summary>采集诊断</summary>
+            <p className="home__caps" data-tone={capabilities.tone} title={capabilities.detail} role="status">
+              <span className="home__caps-dot" aria-hidden="true" /><span>{capabilities.label}</span>
+            </p>
+          </details>
           <p>素材只保存在本机</p>
         </footer>
       </div>

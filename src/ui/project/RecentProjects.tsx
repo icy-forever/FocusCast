@@ -45,7 +45,7 @@ export function RecentProjects({ onOpened }: { readonly onOpened: (x: ProjectOpe
         <button type="button" disabled={busy} onClick={() => submit(async () => {
           const result = await window.api.invoke('home:recover', r.id);
           if (!result.ok) { setNotice(result.message); await refresh(); return; }
-          if (result.opened.ok) onOpened(result.opened, '已恢复屏幕画面。其它媒体和输入日志仍留在本机，没有重新对齐或附加。');
+          if (result.opened.ok) onOpened(result.opened, ['已恢复屏幕画面。其它媒体和输入日志仍留在本机，没有重新对齐或附加。', result.markerNotice].filter(Boolean).join(''));
           else setFailure(result.opened);
         })}>恢复屏幕画面</button>
         <button type="button" disabled={busy} onClick={() => submit(async () => {

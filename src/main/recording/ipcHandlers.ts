@@ -19,8 +19,8 @@ const Options = z.strictObject({
 });
 const Request = z.tuple([Options]);
 const Arm = z.tuple([Options.nullable()]);
-const Bindings = z.tuple([z.strictObject({ record: z.string().max(60), pause: z.string().max(60) }).optional()]);
-const Command = z.tuple([z.enum(['cancel', 'pause', 'resume', 'stop', 'restart', 'discard', 'clear'])]);
+const Bindings = z.tuple([z.strictObject({ record: z.string().max(60), pause: z.string().max(60), mark: z.string().max(60).optional() }).optional()]);
+const Command = z.tuple([z.enum(['cancel', 'pause', 'resume', 'stop', 'mark', 'retry-save', 'restart', 'discard', 'clear'])]);
 
 export function createRecordingHandlers<E>(controller: RecordingController, keys: RecordingShortcutManager, permitted: (event: E, action: 'read' | 'start' | 'control') => boolean): Pick<InvokeHandlerMap<E>, Channel> {
   function assertPermit(event: E, action: 'read' | 'start' | 'control'): void {

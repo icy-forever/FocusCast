@@ -50,7 +50,7 @@ export function installWebContentsGuards(entryUrl: string): void {
 }
 
 /** IPC calls are accepted only from the main frame of the app's own entry document. */
-export function isTrustedIpcSender(event: IpcMainInvokeEvent, entryUrl: string): boolean {
+export function isTrustedIpcSender(event: Pick<IpcMainInvokeEvent, 'senderFrame'>, entryUrl: string): boolean {
   const frame = event.senderFrame;
   if (!frame || frame.parent !== null) return false;
   return isAppEntryUrl(frame.url, entryUrl);

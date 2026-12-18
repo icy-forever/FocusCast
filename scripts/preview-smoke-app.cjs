@@ -10,7 +10,7 @@ app.setPath('userData', path.join(fixture, 'userdata'));
 if (process.env.FOCUSCAST_SMOKE_CATALOG === '1') app.setPath('videos', path.join(fixture, 'videos'));
 dialog.showOpenDialog = async (_win, options) => ({ canceled: false, filePaths: [
   options?.title === '选择背景图片' ? path.join(fixture, 'synthetic-background.png') :
-    options?.properties?.includes('openFile') ? path.join(fixture, 'FocusCast-preset.json') : fixture,
+    options?.properties?.includes('openFile') ? path.join(fixture, 'Dotcue-preset.json') : fixture,
 ] });
 let saves = 0;
 dialog.showSaveDialog = async (_win, options) => ({ canceled: false,
@@ -126,7 +126,12 @@ app.on('browser-window-created', async (_event, window) => {
       const cutAfter = await probe(`document.querySelector('video').currentTime>3.4 && !document.querySelector('video').seeking && document.querySelector('video').currentTime`);
       await evalIn(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='暂停')?.click()`);
       assert.equal(await evalIn(`document.querySelector('video').paused`),true);
-      const button = (name) => evalIn(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent===${JSON.stringify(name)}).click()`);
+      const button = (name, within = 'button') => evalIn(`Array.from(document.querySelectorAll(${JSON.stringify(within)})).find(b=>b.textContent===${JSON.stringify(name)}).click()`);
+      const useTool = (name) => evalIn(`(() => {
+        const b=[...document.querySelectorAll('.studio-rail button')].find(b=>b.textContent.trim()===${JSON.stringify(name)});
+        if (b && b.getAttribute('aria-pressed')!=='true') b.click();
+        return Boolean(b);
+      })()`);
       await seek(3.2, 5);
       await button('添加缩放');
       await probe("document.querySelectorAll('.timeline__item').length === 2");
@@ -134,8 +139,9 @@ app.on('browser-window-created', async (_event, window) => {
       await probe("document.querySelectorAll('.timeline__item').length === 1");
       await button('重做');
       await probe("document.querySelectorAll('.timeline__item').length === 2");
+      await useTool('画面');
       await evalIn(`(() => {
-        const pick = document.querySelector('.timeline select[aria-label="画幅"]');
+        const pick = document.querySelector('select[aria-label="画幅"]');
         Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(pick,'9:16');
         pick.dispatchEvent(new Event('change',{bubbles:true}));
       })()`);
@@ -143,7 +149,7 @@ app.on('browser-window-created', async (_event, window) => {
       await button('撤销');
       await probe("document.querySelector('canvas').width > document.querySelector('canvas').height");
       if (process.env.FOCUSCAST_SMOKE_PRESETS === '1') {
-        await evalIn("document.querySelector('.preset-panel').open = true");
+        await evalIn("document.querySelector('[aria-controls=studio-presets]')?.click(); document.querySelector('.preset-panel').open = true; true");
         await probe("document.querySelector('[aria-label=选择预设]').options.length >= 6");
         const choose = (id) => evalIn(`(() => {
           const select = document.querySelector('[aria-label=选择预设]');
@@ -156,18 +162,16 @@ app.on('browser-window-created', async (_event, window) => {
         assert.equal(await evalIn("document.querySelectorAll('.timeline__item').length"),2);
         await button('撤销');
         await probe("document.querySelector('canvas').width > document.querySelector('canvas').height");
-        await evalIn(`(() => {
-          const input = document.querySelector('[aria-label=预设名称]');
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'纯合成样式');
-          input.dispatchEvent(new Event('input',{bubbles:true}));
-        })()`);
-        await button('保存当前样式');
+        await evalIn("document.querySelector('[aria-label=预设名称]').focus()");
+        await wc.insertText('纯合成样式');
+        await probe("Array.from(document.querySelectorAll('.preset-panel button')).some(b=>b.textContent==='保存当前样式'&&!b.disabled)");
+        await button('保存当前样式','.preset-panel button');
         const custom = await probe("Array.from(document.querySelector('[aria-label=选择预设]').options).find(o=>o.textContent==='纯合成样式')?.value");
         await choose(custom);
         await button('导出 JSON');
         const ready = async () => {
           for (let i=0;i<60;i++) {
-            try { return JSON.parse(await readFile(path.join(fixture,'FocusCast-preset.json'),'utf8')); } catch {}
+            try { return JSON.parse(await readFile(path.join(fixture,'Dotcue-preset.json'),'utf8')); } catch {}
             await new Promise(r=>setTimeout(r,35));
           }
           throw Error('No saved preset JSON');
@@ -181,10 +185,12 @@ app.on('browser-window-created', async (_event, window) => {
         await choose(custom);
         await button('设为录制默认');
         await probe("Array.from(document.querySelector('[aria-label=选择预设]').options).some(o=>o.value&&o.textContent.includes('纯合成样式 ★'))");
+        await evalIn("document.querySelector('[aria-controls=studio-presets]')?.click(); true");
         console.log('PRESETS_E2E_PASS');
       }
       if (process.env.FOCUSCAST_SMOKE_OVERLAYS === '1') {
-        await evalIn("document.querySelector('.overlay-editor').open = true");
+        await useTool('标注');
+        await evalIn("document.querySelector('.overlay-editor:not(.preset-panel)').open = true");
         await seek(1.56, 1.56);
         await probe("document.querySelector('canvas').dataset.webcamReady === 'true'");
         const pip = await digest();
@@ -218,6 +224,7 @@ app.on('browser-window-created', async (_event, window) => {
         console.log('OVERLAYS_E2E_PASS');
       }
       if (process.env.FOCUSCAST_SMOKE_SPLIT === '1') {
+        await useTool('镜头');
         await seek(1.55, 1.55);
         await evalIn("document.querySelector('.timeline__shot').click()");
         await button('在预览中设定焦点');
@@ -248,6 +255,7 @@ app.on('browser-window-created', async (_event, window) => {
         await probe("document.querySelectorAll('.timeline__cut').length === 2");
         await button('撤销');
         await probe("document.querySelectorAll('.timeline__cut').length === 1");
+        await useTool('画面');
         await evalIn("Array.from(document.querySelectorAll('details')).find(d=>d.textContent.includes('画面风格与镜头细节')).open=true");
         await seek(1.02, 1.02);
         const plain = await digest();
@@ -268,6 +276,7 @@ app.on('browser-window-created', async (_event, window) => {
         // ambiguous boundary between two neighboring H.264 PTS values.
         const trim = 1.013;
         await seek(trim, trim);
+        await evalIn("document.querySelector('.timeline__range-toggle')?.click(); true");
         await button('修剪开头');
         await probe("!!document.querySelector('.timeline__cut')");
         await seek(.45, trim + .45);
@@ -284,7 +293,7 @@ app.on('browser-window-created', async (_event, window) => {
           if (select.value !== 'mp4') throw Error('Unexpected default export format');
         })()`);
         await button('保存导出…');
-        await probe("document.querySelector('.export-panel').innerText.includes('已导出 FocusCast.mp4')", 24000);
+        await probe("document.querySelector('.export-panel').innerText.includes('已导出 Dotcue.mp4')", 24000);
         assert.equal((await readdir(fixture)).some(x => x.startsWith('.focuscast-export-')), false,
           'completed state must not be visible before cleanup finishes');
         for (const frame of comparisonFrames) assert.equal(exportHashes.get(frame), previewHashes.get(frame),
@@ -300,7 +309,7 @@ app.on('browser-window-created', async (_event, window) => {
           width.dispatchEvent(new Event('input',{bubbles:true}));
         })()`);
         await button('保存导出…');
-        await probe("document.querySelector('.export-panel').innerText.includes('已导出 FocusCast.gif')", 24000);
+        await probe("document.querySelector('.export-panel').innerText.includes('已导出 Dotcue.gif')", 24000);
         await evalIn(`(() => {
           const settings = document.querySelector('.export-panel select');
           Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(settings,'mp4');

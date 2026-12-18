@@ -1,4 +1,5 @@
 import { app, type IpcMainInvokeEvent } from 'electron';
+import type { OverlayDragPhase } from '../../shared/recording';
 import type { CaptureCapabilities, SourceInfo } from '../../shared/capture';
 import { noArgs, type InvokeHandlerMap } from '../../shared/ipc';
 import { createAvInvokeHandlers, type AvIpcDeps } from '../capture/avIpcHandlers';
@@ -38,6 +39,7 @@ export interface InvokeHandlerDeps {
   readonly catalog: ProjectCatalog;
   readonly backgroundAssets: BackgroundAssets;
   readonly canControlExport: (event: IpcMainInvokeEvent) => boolean;
+  readonly dragRecordingOverlay: (sender: number, phase: OverlayDragPhase) => boolean;
   readonly canControlRecording: (event: IpcMainInvokeEvent, action: 'read' | 'start' | 'control') => boolean;
 }
 
@@ -73,6 +75,16 @@ export function createInvokeHandlers(
     ...createProjectInvokeHandlers<IpcMainInvokeEvent>(deps.projectStore, deps.projectDialogs, deps.catalog.remember,
       async () => (await deps.getCaptureCapabilities()).ffmpegPath),
     ...createAvInvokeHandlers(deps.av),
+    'recording:overlayDrag': {
+      parseArgs(args) {
+        const p = args[0];
+        if (args.length !== 1 || (p !== 'begin' && p !== 'move' && p !== 'end')) throw new Error('Invalid recording overlay drag');
+        return [p];
+      },
+      handle(event, phase) {
+        if (!deps.dragRecordingOverlay(event.sender.id, phase)) throw new Error('Only the recording overlay may drag its window');
+      },
+    },
     ...createRecordingHandlers(deps.recording, deps.shortcuts, deps.canControlRecording),
     ...createExportHandlers(deps.exporter, deps.canControlExport),
     ...createPresetHandlers(deps.presets, deps.canControlExport),

@@ -114,13 +114,17 @@ export function createAutosaveScheduler<T>(options: AutosaveOptions<T>): Autosav
     },
 
     async flush() {
-      clearTimer();
-      if (dirty) requested = true;
-      // Wait for the running save, then for the one this flush requested.
-      while (running !== undefined || (requested && dirty && !disposed)) {
-        await kick();
+      for (;;) {
+        clearTimer();
+        const target = latest;
+        if (dirty) requested = true;
+        while (running !== undefined || (requested && dirty && !disposed)) await kick();
+        if (!dirty || disposed) return;
+        // An update can arrive while there is an in-flight write without its own timer
+        // firing yet. Do not acknowledge the stale version or wait out another debounce.
+        if (target !== latest) continue;
+        if (lastFailure !== undefined) throw lastFailure.error;
       }
-      if (dirty && lastFailure !== undefined) throw lastFailure.error;
     },
 
     async dispose() {

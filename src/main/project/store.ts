@@ -169,8 +169,8 @@ export interface ProjectStore {
   update(projectId: string, project: ProjectModel): ProjectSaveResult;
   /** Writes pending changes now. */
   flush(projectId: string): Promise<ProjectSaveResult>;
-  /** Writes pending changes of every open project; failures go to `onSaveError`. */
-  flushAll(): Promise<void>;
+  /** Writes pending changes of every open project; false if any write failed. */
+  flushAll(): Promise<boolean>;
   /**
    * Flushes and forgets the project. When the final write fails the project stays open and the
    * failure is returned, so unsaved edits are not dropped silently.
@@ -600,7 +600,11 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
 
       // Make the file on disk current before reading it again.
       const existing = entriesByKey.get(key);
-      if (existing !== undefined) await existing.scheduler.flush().catch(() => undefined);
+      if (existing !== undefined) {
+        const flushed = await flushEntry(existing);
+        // Never replace an open dirty project with an older disk snapshot.
+        if (!flushed.ok) return openFailed('write_failed', '工程中的修改尚未写入磁盘。请返回原工程重试保存。');
+      }
 
       const paths = projectPaths(real);
       let originalText: string;
@@ -750,8 +754,8 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
     },
 
     async flushAll() {
-      // Failures were already reported to onSaveError by the scheduler.
-      await Promise.all([...entries.values()].map((entry) => flushEntry(entry)));
+      const writes = await Promise.all([...entries.values()].map((entry) => flushEntry(entry)));
+      return writes.every((write) => write.ok);
     },
 
     async close(projectId) {

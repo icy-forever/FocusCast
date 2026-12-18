@@ -23,7 +23,7 @@ import type { PresetResult } from './presets';
 import type { BackgroundImage, BackgroundSelection } from './backgroundAssets';
 import type { ProjectHomeState, RecoverResult } from './projectHome';
 import type { ExportOptions, ExportPayload, ExportStatus } from './export';
-import type { RecordingCommand, RecordingRequest, RecordingShortcuts, RecordingStatus, ShortcutSettings } from './recording';
+import type { OverlayDragPhase, RecordingCommand, RecordingRequest, RecordingShortcuts, RecordingStatus, ShortcutSettings } from './recording';
 
 // ---------------------------------------------------------------------------------------------
 // Contract
@@ -66,6 +66,7 @@ export interface InvokeContract {
   'recording:start': { args: [request: RecordingRequest]; result: RecordingStatus };
   'recording:arm': { args: [request: RecordingRequest | null]; result: void };
   'recording:shortcuts': { args: [bindings?: RecordingShortcuts]; result: ShortcutSettings };
+  'recording:overlayDrag': { args: [phase: OverlayDragPhase]; result: void };
   'recording:command': { args: [command: RecordingCommand]; result: RecordingStatus };
   'project:update': { args: [projectId: string, project: ProjectModel]; result: ProjectSaveResult };
   /** Writes pending changes of the project now. */
@@ -136,6 +137,7 @@ export const INVOKE_CHANNELS = Object.freeze({
   'recording:arm': true,
   'recording:shortcuts': true,
   'recording:command': true,
+  'recording:overlayDrag': true,
   'project:update': true,
   'project:flush': true,
   'project:close': true,

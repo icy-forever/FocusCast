@@ -54,8 +54,14 @@ export function AvSettingsPreview({ mic, camera, micId, cameraId }: Props) {
         };
         frame = requestAnimationFrame(meter);
       }
-    }).catch(() => {
-      if (alive) setProblem('无法预览，可能是设备被占用或没有授权。');
+    }).catch((error: unknown) => {
+      if (!alive) return;
+      const kind = error instanceof DOMException ? error.name : '';
+      if (kind === 'NotAllowedError' || kind === 'SecurityError') {
+        setProblem('未获得设备权限。可在系统隐私设置中允许访问，或只录制屏幕。');
+      } else if (kind === 'NotFoundError' || kind === 'OverconstrainedError') {
+        setProblem('设备不可用。请重新连接、改选设备，或只录制屏幕。');
+      } else setProblem('无法预览。设备可能正被其他应用占用。');
     });
     return () => {
       alive = false;

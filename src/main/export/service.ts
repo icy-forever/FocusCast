@@ -8,6 +8,7 @@ import { constants as fsConstants } from 'node:fs';
 import { access, copyFile, link, mkdtemp, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { BrowserWindow, dialog, shell, type WebContents, type WebPreferences } from 'electron';
+import { brandExportName } from '../../shared/brand';
 import type { BackgroundImage } from '../../shared/backgroundAssets';
 import type { ProjectModel } from '../../domain/model';
 import { EXPORT_WORKER_HASH, type ExportOptions, type ExportPayload, type ExportStatus } from '../../shared/export';
@@ -19,7 +20,8 @@ import { estimateExportBytes, gifArgs, makeRawArgs, mixFilter, planExport, type 
 interface ExportDeps {
   readonly entryUrl: string;
   readonly webPrefs: () => WebPreferences;
-  readonly project: (id: string) => ProjectModel | undefined;
+  /** Persist the last accepted snapshot before showing native file selection. */
+  readonly project: (id: string) => Promise<ProjectModel | undefined>;
   readonly resolveMedia: ResolveMedia;
   readonly ffmpegPath: () => Promise<string>;
   readonly background: (projectId: string, ref: string) => Promise<BackgroundImage | null>;
@@ -246,11 +248,11 @@ export function createExportService(deps: ExportDeps) {
       if (job || choosing) return state;
       choosing = true;
       try {
-        const snapshot = deps.project(projectId);
+        const snapshot = await deps.project(projectId);
         if (!snapshot) throw new Error('请先打开并保存工程。');
         const plan = planExport(snapshot, options);
         const parent = BrowserWindow.fromWebContents(sender);
-        const options_ = { title: '导出成片', buttonLabel: '导出', defaultPath: `FocusCast.${options.format}`,
+        const options_ = { title: '导出成片', buttonLabel: '导出', defaultPath: brandExportName(options.format),
           filters: [{ name: options.format.toUpperCase(), extensions: [options.format] }] };
         const dialogResult = parent ? await dialog.showSaveDialog(parent, options_) : await dialog.showSaveDialog(options_);
         if (dialogResult.canceled || !dialogResult.filePath) return state;

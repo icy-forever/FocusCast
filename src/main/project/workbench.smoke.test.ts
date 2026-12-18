@@ -53,6 +53,15 @@ const dark = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" v
 <g fill="#384854"><rect x="858" y="89" width="65" height="3"/><rect x="858" y="95" width="38" height="3"/><rect x="858" y="101" width="57" height="3"/><rect x="858" y="107" width="50" height="3"/></g>
 </svg>`;
 
+const desk = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" font-family="sans-serif">
+<rect width="960" height="540" fill="#4e5854"/>
+<rect x="0" y="499" width="960" height="41" fill="#30342f"/>
+<g fill="#c9c2a2"><path d="M27 29h21l5 6h24v24H27z"/><path d="M27 105h21l5 6h24v24H27z"/></g>
+<g fill="#f0e9d9" font-size="12"><text x="21" y="78">NOTES</text><text x="17" y="154">PROJECTS</text></g>
+<g fill="#a5aca3"><rect rx="4" x="425" y="511" width="16" height="16"/><rect rx="4" x="451" y="511" width="16" height="16"/>
+<rect rx="4" x="477" y="511" width="16" height="16"/><rect rx="4" x="503" y="511" width="16" height="16"/></g>
+<text x="858" y="523" fill="#dfded4" font-size="12">12:34</text></svg>`;
+
 it.runIf(enabled)('lays out actual Electron chrome with light and dark media and a narrow window', { timeout: 60_000 }, async () => {
   if (!existsSync('out/main/index.js')) throw Error('Run npm run build first');
   const dir = await mkdtemp(join(tmpdir(), 'focuscast-workbench-smoke-'));
@@ -66,21 +75,29 @@ it.runIf(enabled)('lays out actual Electron chrome with light and dark media and
     const args = process.platform === 'linux' ? ['--ozone-platform=headless','--use-gl=angle',
       '--use-angle=swiftshader','--enable-unsafe-swiftshader'] : [];
     if (process.platform === 'linux' && process.env['FOCUSCAST_SMOKE_NO_SANDBOX'] === '1') args.push('--no-sandbox');
-    await writeFile(join(dir, 'frames.json'), JSON.stringify({ light, dark }));
+    if (process.env['FOCUSCAST_WORKBENCH_SCALE'] === '1.5') args.push('--force-device-scale-factor=1.5');
+    await writeFile(join(dir, 'frames.json'), JSON.stringify({ light, dark, desk }));
     await run(requireHere('electron') as string, [...args, 'scripts/workbench-frames.cjs'], {
       env: { ...process.env, FOCUSCAST_WORKBENCH_FIXTURE: dir }, timeout: 20000, windowsHide: true,
     });
-    for (const name of ['light', 'dark']) {
+    for (const name of ['light', 'dark', 'desk']) {
       const png = join(dir, name + '.png');
-      await command(['-loop','1','-framerate','30','-i',png,'-t','2','-vf','scale=960:540,setsar=1','-threads','2',
+      await command(['-loop','1','-framerate','30','-i',png,'-t','4','-vf','scale=960:540,setsar=1','-threads','2',
         '-c:v','libx264','-pix_fmt','yuv420p','-movflags','faststart',join(dir,name+'.mp4')]);
     }
-    await writeFile(join(dir,'clip.txt'), "file 'light.mp4'\nfile 'dark.mp4'\n");
+    await writeFile(join(dir,'clip.txt'), "file 'light.mp4'\nfile 'dark.mp4'\nfile 'desk.mp4'\n");
     await command(['-f','concat','-safe','1','-i',join(dir,'clip.txt'),'-c','copy','-movflags','faststart',join(project,'media','screen.mp4')]);
-    const styleProject = createDefaultProject({ duration:4, sourceFrame:{width:960,height:540},
+    const styleProject = createDefaultProject({ duration:12, sourceFrame:{width:960,height:540},
       media:{screen:'media/screen.mp4'},inputLogRef:'events.jsonl' });
     styleProject.style.background = { type:'solid', color:'#252a2a' };
     styleProject.style.frame.padding = .018;
+    if(process.env['FC_AUDIT_CONTROL_REVIEW']==='1') Object.assign(styleProject.style.cursor,
+      {style:'ring',fill:'#FF6838',stroke:'#191510',shadow:.18,hotspot:{x:-.25,y:0}});
+
+    styleProject.zoomSegments = [{ id:'synth-shot', start:.4,end:2.65,scale:1.25,enter:.4,exit:.5,easing:'easeInOut',
+      origin:'manual',focusMode:'fixed',focus:{x:.5,y:.5} }];
+    if (process.env['FOCUSCAST_STUDIO_MARKS'] === '1') Object.assign(styleProject, { manualMarkers: [3.035,8.522,8.584,8.647].map((t,i) =>
+      ({ id:`mark-${i}`,t,label:`标记 ${i+1}` })) });
     await writeFile(join(project,'project.json'), JSON.stringify(styleProject));
     await writeFile(join(project,'events.jsonl'), JSON.stringify({
       type:'header',version:1,capture:{kind:'monitor',rect:{x:0,y:0,width:960,height:540}},keyboard:false,dpiScale:1,
@@ -99,8 +116,17 @@ it.runIf(enabled)('lays out actual Electron chrome with light and dark media and
     });
     expect(result.stdout, result.stderr).toContain('WORKBENCH_E2E_PASS');
     expect(result.stderr).not.toContain('WORKBENCH_E2E_FAIL');
+    const evidence = result.stdout.match(/WORKBENCH_E2E_PASS (\{[^\n]+\})/)?.[1];
+    expect(evidence).toBeDefined();
+    if (evidence) {
+      const actual = JSON.parse(evidence) as { dpr: number };
+      if (process.env['FOCUSCAST_WORKBENCH_SCALE'] === '1.5') expect(actual.dpr).toBeCloseTo(1.5, 2);
+      console.info('Workbench branding evidence:', evidence);
+    }
     if (screenshots) expect(await readdir(screenshots)).toEqual(expect.arrayContaining([
-      '01-capture-desk.png','02-editor-light.png','03-editor-dark.png','04-editor-compact.png',
+      '01-capture-desk.png','02-editor-light.png','03-editor-dark.png','04-editor-compact.png','05-editor-plain.png',
+      '06-compact-light.png','07-compact-dark.png','layout.json',
+      '05-recording-route.png','06-keyboard-focus.png','brand-metrics.json',
     ]));
   } finally { await rm(dir,{recursive:true,force:true}); }
 });

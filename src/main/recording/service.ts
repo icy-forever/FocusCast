@@ -3,17 +3,20 @@ import type { Style } from '../../domain/model';
 import type { CaptureCapabilities, SourceInfo } from '../../shared/capture';
 import type { AvCaptureService } from '../capture/avCapture';
 import { createEncoderSelector, createScreenCapture, type ScreenSource } from '../capture/screenCapture';
+import type { OwnOverlayInput } from '../input/pointerOwnership';
 import { createInputHookService } from '../input/hook';
 import { enumerateDxgiOutputs } from '../native/displayAffinity';
 import { getWindowCaptureRect, isIconic, isWindow } from '../native/win32';
 import type { ProjectStore } from '../project/store';
 import { createRecordingController } from './controller';
+import { appendRecordingMarker } from './markerJournal';
 import type { DiagnosticKind } from '../security/diagnostics';
 
 interface ServiceOptions {
   readonly root: string;
   readonly store: ProjectStore;
   readonly av: AvCaptureService;
+  readonly ownOverlay?: OwnOverlayInput;
   readonly getCaptureCapabilities: () => Promise<CaptureCapabilities>;
   readonly listCaptureSources: () => Promise<SourceInfo[]>;
   readonly defaultStyle?: () => Promise<Style | undefined>;
@@ -54,12 +57,13 @@ export function createRecordingService(opts: ServiceOptions) {
         onSourceEnded: (_reason, message) => onEnd(message),
       });
     },
-    input: (args) => createInputHookService(args),
+    input: (args) => createInputHookService({ ...args, ...(opts.ownOverlay ? { ownOverlay: opts.ownOverlay } : {}) }),
     async freeSpace() {
       await mkdir(opts.root, { recursive: true });
       const stat = await statfs(opts.root, { bigint: true });
       return Number(stat.bavail * stat.bsize);
     },
+    journalMarker: ({ dir }, marker) => appendRecordingMarker(dir, marker),
     readLog: (file) => readFile(file, 'utf8'),
     writeLog: (file, contents) => writeFile(file, contents, { flag: 'wx' }),
   });
